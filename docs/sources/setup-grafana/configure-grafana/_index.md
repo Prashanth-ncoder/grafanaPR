@@ -788,6 +788,10 @@ If enabled, the data proxy preserves the client's original `User-Agent` header b
 
 For example, with this enabled, a request from a client carrying `User-Agent: my-client/1.4` is forwarded with `User-Agent: Grafana/13.0.0 my-client/1.4`.
 
+#### `forward_accept_language`
+
+If enabled, the data proxy forwards the client's `Accept-Language` header to the data source. Set to `false` to remove the header from outgoing data proxy requests. Default is `true`.
+
 <hr />
 
 ### `[analytics]`
