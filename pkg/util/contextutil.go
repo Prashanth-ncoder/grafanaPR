@@ -22,11 +22,23 @@ func (c *contextWithCancellableReason) Err() error {
 	return c.Context.Err()
 }
 
+// CancelReason returns the reason passed to the cancel function of a context created by WithCancelCause.
+// It returns nil if the context was not cancelled with a reason or is not of that type.
+func CancelReason(ctx context.Context) error {
+	c, ok := ctx.(*contextWithCancellableReason)
+	if !ok {
+		return nil
+	}
+	c.mtx.Lock()
+	defer c.mtx.Unlock()
+	return c.err
+}
+
 type CancelCauseFunc func(error)
 
 // WithCancelCause creates a cancellable context that can be cancelled with a custom reason
 func WithCancelCause(parent context.Context) (context.Context, CancelCauseFunc) {
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancelCause(parent)
 	errOnce := sync.Once{}
 	result := &contextWithCancellableReason{
 		Context: ctx,
@@ -36,7 +48,7 @@ func WithCancelCause(parent context.Context) (context.Context, CancelCauseFunc) 
 			result.mtx.Lock()
 			result.err = reason
 			result.mtx.Unlock()
-			cancel()
+			cancel(reason)
 		})
 	}
 	return result, cancelFn
