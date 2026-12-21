@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"unicode/utf8"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -912,7 +911,7 @@ func TestDataSourceProxy_userAgentTruncationKeepsMultiByteCharacters(t *testing.
 	}{
 		"2-byte rune across the cap": {strings.Repeat("a", 254) + "é" + "tail", strings.Repeat("a", 254)},
 		"3-byte rune across the cap": {strings.Repeat("a", 254) + "€" + "tail", strings.Repeat("a", 254)},
-		"rune ending exactly at cap": {strings.Repeat("a", 253) + "€" + "tail", strings.Repeat("a", 253) + "€"},
+		"rune ending exactly at cap": {strings.Repeat("a", 252) + "€" + "tail", strings.Repeat("a", 252) + "€"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
