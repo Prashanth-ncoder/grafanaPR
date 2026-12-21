@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -1003,6 +1004,102 @@ func TestCache_Get(t *testing.T) {
 		_, err := cache.Get(t.Context(), "tenant-a")
 		require.ErrorIs(t, err, errBoom)
 		require.Equal(t, 2, mustGet(t, cache, "tenant-a"))
+	})
+}
+
+func TestCache_Delete(t *testing.T) {
+	runInBubble(t, "should call the loader on the next read when the key is deleted", func(t *testing.T) {
+		loader := &scriptedLoader{}
+		cache := newTestCache(t, validOptions(), loader)
+
+		require.Equal(t, 1, mustGet(t, cache, "tenant-a"))
+		cache.Delete("tenant-a")
+		require.Equal(t, 2, mustGet(t, cache, "tenant-a"))
+		require.Equal(t, 2, loader.callCount())
+	})
+
+	runInBubble(t, "should lower Len by one and keep other keys when the key is deleted", func(t *testing.T) {
+		loader := &scriptedLoader{}
+		cache := newTestCache(t, validOptions(), loader)
+
+		mustGet(t, cache, "tenant-a")
+		mustGet(t, cache, "tenant-b")
+		require.Equal(t, 2, cache.Len())
+		cache.Delete("tenant-a")
+		require.Equal(t, 1, cache.Len())
+		require.Equal(t, 2, mustGet(t, cache, "tenant-b"))
+		require.Equal(t, 2, loader.callCount())
+	})
+
+	runInBubble(t, "should do nothing when the key is not in the cache", func(t *testing.T) {
+		loader := &scriptedLoader{}
+		cache := newTestCache(t, validOptions(), loader)
+
+		cache.Delete("tenant-a")
+		require.Equal(t, 0, cache.Len())
+		mustGet(t, cache, "tenant-b")
+		cache.Delete("tenant-a")
+		require.Equal(t, 1, cache.Len())
+		require.Equal(t, 1, loader.callCount())
+	})
+
+	runInBubble(t, "should not store the result of a refresh running when the key is deleted", func(t *testing.T) {
+		release := make(chan struct{})
+		loader := &scriptedLoader{fn: blockCalls(release, 2)}
+		opts := validOptions()
+		cache := newTestCache(t, opts, loader)
+
+		require.Equal(t, 1, mustGet(t, cache, "tenant-a"))
+		synctest.Sleep(opts.RefreshInterval)
+		require.Equal(t, 1, mustGet(t, cache, "tenant-a"))
+		cache.Delete("tenant-a")
+		close(release)
+		synctest.Wait()
+
+		require.Equal(t, 0, cache.Len())
+		require.Equal(t, 3, mustGet(t, cache, "tenant-a"))
+	})
+
+	runInBubble(t, "should not store the result of the first load when the key is deleted, and start a new load for later reads", func(t *testing.T) {
+		release := make(chan struct{})
+		loader := &scriptedLoader{fn: blockCalls(release, 1)}
+		cache := newTestCache(t, validOptions(), loader)
+
+		first := getAsync(t.Context(), cache, "tenant-a")
+		synctest.Wait()
+		cache.Delete("tenant-a")
+		require.Equal(t, 0, cache.Len())
+		require.Equal(t, 2, mustGet(t, cache, "tenant-a"))
+		close(release)
+
+		require.Equal(t, getResult{value: 1}, <-first)
+		synctest.Wait()
+		require.Equal(t, 1, cache.Len())
+		require.Equal(t, 2, mustGet(t, cache, "tenant-a"))
+		require.Equal(t, 2, loader.callCount())
+	})
+
+	t.Run("should be safe when goroutines read, mark stale and delete concurrently", func(t *testing.T) {
+		cache := newTestCache(t, validOptions(), &scriptedLoader{})
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for range 200 {
+					switch i % 3 {
+					case 0:
+						_, _ = cache.Get(t.Context(), "tenant-a")
+					case 1:
+						cache.MarkStale("tenant-a")
+					default:
+						cache.Delete("tenant-a")
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		require.LessOrEqual(t, cache.Len(), 1)
 	})
 }
 
