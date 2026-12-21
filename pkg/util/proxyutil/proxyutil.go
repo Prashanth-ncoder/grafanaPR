@@ -103,6 +103,9 @@ func ClearCookieHeader(req *http.Request, keepCookiesNames []string, skipCookies
 func SetViaHeader(header http.Header, major, minor int) {
 	via := fmt.Sprintf("%d.%d grafana", major, minor)
 	if old := header.Get("Via"); old != "" {
+		if old == via || strings.HasPrefix(old, via+",") {
+			return
+		}
 		via = fmt.Sprintf("%s, %s", via, old)
 	}
 	header.Set("Via", via)
