@@ -77,6 +77,11 @@ type lenRequest struct {
 	respChan chan int
 }
 
+type tenantLenRequest struct {
+	tenantID string
+	respChan chan int
+}
+
 type activeTenantsLenRequest struct {
 	respChan chan int
 }
@@ -101,6 +106,7 @@ type Queue struct {
 	enqueueChan           chan enqueueRequest
 	dequeueChan           chan *dequeueRequest
 	lenChan               chan lenRequest
+	tenantLenChan         chan tenantLenRequest
 	activeTenantsLenChan  chan activeTenantsLenRequest
 	dispatcherStoppedChan chan struct{}
 	completionChan        chan *tenantQueue
@@ -148,6 +154,7 @@ func NewQueue(opts *QueueOptions) *Queue {
 		enqueueChan:           make(chan enqueueRequest),
 		dequeueChan:           make(chan *dequeueRequest),
 		lenChan:               make(chan lenRequest),
+		tenantLenChan:         make(chan tenantLenRequest),
 		activeTenantsLenChan:  make(chan activeTenantsLenRequest),
 		dispatcherStoppedChan: make(chan struct{}),
 		completionChan:        make(chan *tenantQueue),
@@ -366,6 +373,13 @@ func (q *Queue) dispatcherLoop(ctx context.Context) error {
 		case req := <-q.lenChan:
 			q.handleLenRequest(req)
 
+		case req := <-q.tenantLenChan:
+			count := 0
+			if tq, ok := q.tenantQueues[req.tenantID]; ok {
+				count = tq.len()
+			}
+			req.respChan <- count
+
 		case req := <-q.activeTenantsLenChan:
 			req.respChan <- q.activeTenants.Len()
 		}
@@ -446,6 +460,25 @@ func (q *Queue) Len() int {
 
 	select {
 	case q.lenChan <- req:
+		select {
+		case count := <-respChan:
+			return count
+		case <-q.dispatcherStoppedChan:
+			return 0
+		}
+	case <-q.dispatcherStoppedChan:
+		return 0
+	}
+}
+
+// TenantLen returns the number of items waiting for the given tenant.
+// Items already dequeued and still running are not counted.
+func (q *Queue) TenantLen(tenantID string) int {
+	respChan := make(chan int, 1)
+	req := tenantLenRequest{tenantID: tenantID, respChan: respChan}
+
+	select {
+	case q.tenantLenChan <- req:
 		select {
 		case count := <-respChan:
 			return count
