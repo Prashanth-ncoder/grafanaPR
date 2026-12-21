@@ -102,6 +102,26 @@ func TestValidateUID(t *testing.T) {
 		{
 			name:     "error when string has only whitespaces",
 			uid:      " ",
+			expected: ErrUIDEmpty,
+		},
+		{
+			name:     "empty error when string is several spaces",
+			uid:      "   ",
+			expected: ErrUIDEmpty,
+		},
+		{
+			name:     "empty error when string is a tab",
+			uid:      "\t",
+			expected: ErrUIDEmpty,
+		},
+		{
+			name:     "empty error when blank string is longer than the max length",
+			uid:      strings.Repeat(" ", MaxUIDLength+1),
+			expected: ErrUIDEmpty,
+		},
+		{
+			name:     "format error when string has a leading space and is not trimmed",
+			uid:      " abc",
 			expected: ErrUIDFormatInvalid,
 		},
 	}

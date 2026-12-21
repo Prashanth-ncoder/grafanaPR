@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -74,7 +75,7 @@ func GenerateShortUID() string {
 
 // ValidateUID checks the format and length of the string and returns error if it does not pass the condition
 func ValidateUID(uid string) error {
-	if len(uid) == 0 {
+	if strings.TrimSpace(uid) == "" {
 		return ErrUIDEmpty
 	}
 	if IsShortUIDTooLong(uid) {
