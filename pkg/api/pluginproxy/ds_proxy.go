@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -44,6 +45,17 @@ var (
 // maxForwardedUserAgentLen is the maximum byte length of the client User-Agent
 // appended to the data proxy User-Agent when forward_user_agent is enabled.
 const maxForwardedUserAgentLen = 255
+
+// truncateUTF8 cuts s to at most maxBytes bytes without splitting a multi-byte character.
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	for maxBytes > 0 && !utf8.RuneStart(s[maxBytes]) {
+		maxBytes--
+	}
+	return s[:maxBytes]
+}
 
 type HTTPContext struct {
 	Req  *http.Request
@@ -282,9 +294,7 @@ func (proxy *DataSourceProxy) director(req *http.Request) {
 	ua := proxy.settings.DataProxyUserAgent
 	if proxy.settings.DataProxyForwardUserAgent {
 		if originalUA := req.Header.Get("User-Agent"); originalUA != "" {
-			if len(originalUA) > maxForwardedUserAgentLen {
-				originalUA = originalUA[:maxForwardedUserAgentLen]
-			}
+			originalUA = truncateUTF8(originalUA, maxForwardedUserAgentLen)
 			if ua != "" {
 				ua = ua + " " + originalUA
 			} else {
@@ -293,6 +303,10 @@ func (proxy *DataSourceProxy) director(req *http.Request) {
 		}
 	}
 	req.Header.Set("User-Agent", ua)
+
+	if !proxy.settings.DataProxyForwardAcceptLanguage {
+		req.Header.Del("Accept-Language")
+	}
 
 	if proxy.matchedRoute != nil {
 		decryptedValues, err := proxy.dataSource.DecryptedValues(req.Context())
