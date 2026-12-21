@@ -1,0 +1,42 @@
+name: ncoder-qa-go-test
+
+# QA CI for nCoder story runs on this fork: vet + test only the Go packages a PR changes.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'pkg/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ncoder-qa-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  go-test-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Find changed Go packages
+        id: pkgs
+        run: |
+          base="${{ github.event.pull_request.base.sha || 'origin/main' }}"
+          pkgs=$(git diff --name-only "$base"...HEAD -- 'pkg/**/*.go' | xargs -r -n1 dirname | sort -u | sed 's#^#./#' | tr '\n' ' ')
+          echo "Changed packages: ${pkgs:-none}"
+          echo "list=$pkgs" >> "$GITHUB_OUTPUT"
+      - name: go vet
+        if: steps.pkgs.outputs.list != ''
+        run: go vet ${{ steps.pkgs.outputs.list }}
+      - name: go test -race
+        if: steps.pkgs.outputs.list != ''
+        run: go test -race -count=1 ${{ steps.pkgs.outputs.list }}
