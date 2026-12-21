@@ -3,6 +3,7 @@ package errhttp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -104,4 +105,39 @@ func doError(t *testing.T, ctx context.Context) (*httptest.ResponseRecorder, int
 
 	handler(recorder, req)
 	return recorder, statusCode
+}
+
+func TestWriteStatusByError(t *testing.T) {
+	gErr := errutil.Internal("test.internal").Errorf("boom")
+	tests := []struct {
+		name       string
+		err        error
+		opts       []func(ErrorOptions) ErrorOptions
+		wantStatus int
+		wantMsgID  string
+	}{
+		{name: "plain canceled", err: context.Canceled, wantStatus: 499, wantMsgID: "core.ClientClosedRequest"},
+		{name: "wrapped canceled", err: fmt.Errorf("query: %w", context.Canceled), wantStatus: 499, wantMsgID: "core.ClientClosedRequest"},
+		{name: "canceled with fallback", err: context.Canceled, opts: []func(ErrorOptions) ErrorOptions{func(o ErrorOptions) ErrorOptions {
+			return WithFallback(o, errutil.Timeout("test.fallback").Errorf("fb"))
+		}}, wantStatus: 499, wantMsgID: "core.ClientClosedRequest"},
+		{name: "deadline exceeded", err: context.DeadlineExceeded, wantStatus: http.StatusInternalServerError, wantMsgID: "core.MalformedError"},
+		{name: "other error", err: errors.New("x"), wantStatus: http.StatusInternalServerError, wantMsgID: "core.MalformedError"},
+		{name: "errutil error", err: gErr, wantStatus: http.StatusInternalServerError, wantMsgID: "test.internal"},
+		{name: "errutil error wrapping canceled", err: errutil.Timeout("test.timeout").Errorf("t: %w", context.Canceled), wantStatus: http.StatusGatewayTimeout, wantMsgID: "test.timeout"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			code := Write(t.Context(), tc.err, recorder, tc.opts...)
+			require.Equal(t, tc.wantStatus, code)
+			require.Equal(t, tc.wantStatus, recorder.Code)
+
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+			require.Equal(t, tc.wantMsgID, body["messageId"])
+			require.NotEmpty(t, body["message"])
+			require.EqualValues(t, tc.wantStatus, body["statusCode"])
+		})
+	}
 }

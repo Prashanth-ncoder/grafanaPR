@@ -15,6 +15,7 @@ import (
 )
 
 var ErrNonGrafanaError = errutil.Internal("core.MalformedError")
+var errClientClosedRequest = errutil.ClientClosedRequest("core.ClientClosedRequest", errutil.WithLogLevel(errutil.LevelInfo))
 var defaultLogger = log.New("requestErrors")
 
 // ErrorOptions is a container for functional options passed to [Write].
@@ -25,7 +26,7 @@ type ErrorOptions struct {
 
 // Write writes the HTTP status and public JSON payload from an [errutil.Error],
 // or the Kubernetes status from an [apierrors.APIStatus]. Both may be wrapped.
-// Errors that match neither type use [ErrNonGrafanaError] to produce a generic
+// Plain [context.Canceled] errors produce a 499 response. Errors that match neither type use [ErrNonGrafanaError] to produce a generic
 // 500 response, unless a custom fallback is provided with [WithFallback].
 // Grafana errors, including fallbacks, are logged using the default logger or
 // the logger supplied with [WithLogger].
@@ -46,7 +47,11 @@ func Write(ctx context.Context, err error, w http.ResponseWriter, opts ...func(E
 			return int(status.Code)
 		}
 
-		gErr = fallbackOrInternalError(err, opt)
+		if errors.Is(err, context.Canceled) {
+			gErr = errClientClosedRequest.Errorf("request cancelled by client: %w", err)
+		} else {
+			gErr = fallbackOrInternalError(err, opt)
+		}
 	}
 
 	logError(ctx, gErr, opt)
