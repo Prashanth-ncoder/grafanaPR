@@ -33,3 +33,36 @@ func TestMapEnv(t *testing.T) {
 	assert.Equal(t, value, e.Getenv(key))
 	assert.Len(t, e, 1)
 }
+
+func TestRealEnv_LookupEnv(t *testing.T) {
+	const setKey = "MEREKETENGUE_LOOKUP_SET"
+	const unsetKey = "MEREKETENGUE_LOOKUP_UNSET"
+
+	assert.NoError(t, RealEnv{}.Setenv(setKey, ""))
+
+	v, ok := RealEnv{}.LookupEnv(setKey)
+	wantV, wantOk := os.LookupEnv(setKey)
+	assert.Equal(t, wantV, v)
+	assert.Equal(t, wantOk, ok)
+	assert.True(t, ok)
+
+	v, ok = RealEnv{}.LookupEnv(unsetKey)
+	wantV, wantOk = os.LookupEnv(unsetKey)
+	assert.Equal(t, wantV, v)
+	assert.Equal(t, wantOk, ok)
+	assert.False(t, ok)
+}
+
+func TestMapEnv_LookupEnv(t *testing.T) {
+	t.Parallel()
+
+	e := MapEnv{"A": ""}
+
+	v, ok := e.LookupEnv("A")
+	assert.Equal(t, "", v)
+	assert.True(t, ok)
+
+	v, ok = e.LookupEnv("B")
+	assert.Equal(t, "", v)
+	assert.False(t, ok)
+}
