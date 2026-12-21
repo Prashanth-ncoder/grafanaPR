@@ -127,6 +127,11 @@ func (ss *SQLStore) withDbSession(ctx context.Context, engine *xorm.Engine, call
 		defer sess.Close()
 	}
 	retry := 0
+	if ss.dbCfg.QueryRetries <= 0 {
+		// retryer rejects maxRetries <= 0; with no retries configured the callback runs exactly once.
+		_, err := ss.retryOnLocks(ctx, callback, sess, retry, engine.Dialect())()
+		return err
+	}
 	return retryer.Retry(ss.retryOnLocks(ctx, callback, sess, retry, engine.Dialect()), ss.dbCfg.QueryRetries, time.Millisecond*time.Duration(10), time.Second)
 }
 
