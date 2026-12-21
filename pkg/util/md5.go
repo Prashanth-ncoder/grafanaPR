@@ -2,6 +2,7 @@ package util
 
 import (
 	"crypto/md5"
+	"crypto/sha256"
 	"encoding/hex"
 	"io"
 	"strings"
@@ -23,4 +24,18 @@ func Md5Sum(reader io.Reader) (string, error) {
 func Md5SumString(input string) (string, error) {
 	buffer := strings.NewReader(input)
 	return Md5Sum(buffer)
+}
+
+// Sha256Sum calculates the sha256sum of a stream as a lowercase hex string
+func Sha256Sum(reader io.Reader) (string, error) {
+	hash := sha256.New()
+	if _, err := io.Copy(hash, reader); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// Sha256SumString calculates the sha256sum of a string as a lowercase hex string
+func Sha256SumString(input string) (string, error) {
+	return Sha256Sum(strings.NewReader(input))
 }
