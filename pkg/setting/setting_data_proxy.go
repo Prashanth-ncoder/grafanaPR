@@ -25,6 +25,7 @@ func readDataProxySettings(iniFile *ini.File, cfg *Cfg) error {
 	cfg.DataProxySeriesLimit = dataproxy.Key("series_limit").MustInt64(0)
 	cfg.DataProxyUserAgent = dataproxy.Key("user_agent").String()
 	cfg.DataProxyForwardUserAgent = dataproxy.Key("forward_user_agent").MustBool(false)
+	cfg.DataProxyForwardAcceptLanguage = dataproxy.Key("forward_accept_language").MustBool(true)
 
 	if cfg.DataProxyUserAgent == "" {
 		cfg.DataProxyUserAgent = fmt.Sprintf("Grafana/%s", BuildVersion)
