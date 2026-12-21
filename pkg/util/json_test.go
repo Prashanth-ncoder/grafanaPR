@@ -65,6 +65,42 @@ func TestSearchJSONForGroups(t *testing.T) {
 			GroupsAttributePath: "attributes.groups[]",
 			ExpectedResult:      []string{"foo", "bar"},
 		},
+		{
+			Name:                "Given a single string value it returns a one-item list",
+			searchObject:        []byte(`{"groups":"admins"}`),
+			GroupsAttributePath: "groups",
+			ExpectedResult:      []string{"admins"},
+		},
+		{
+			Name:                "Given an empty string value it returns an empty list",
+			searchObject:        []byte(`{"groups":""}`),
+			GroupsAttributePath: "groups",
+			ExpectedResult:      []string{},
+		},
+		{
+			Name:                "Given a number value it returns an empty list",
+			searchObject:        []byte(`{"groups":5}`),
+			GroupsAttributePath: "groups",
+			ExpectedResult:      []string{},
+		},
+		{
+			Name:                "Given an object value it returns an empty list",
+			searchObject:        []byte(`{"groups":{"a":"b"}}`),
+			GroupsAttributePath: "groups",
+			ExpectedResult:      []string{},
+		},
+		{
+			Name:                "Given a null value it returns an empty list",
+			searchObject:        []byte(`{"groups":null}`),
+			GroupsAttributePath: "groups",
+			ExpectedResult:      []string{},
+		},
+		{
+			Name:                "Given an array with non-string items it skips them",
+			searchObject:        []byte(`{"groups":["a",1,null,"b"]}`),
+			GroupsAttributePath: "groups",
+			ExpectedResult:      []string{"a", "b"},
+		},
 	}
 
 	for _, test := range tests {

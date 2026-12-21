@@ -38,19 +38,23 @@ func SearchJSONForStringSliceAttr(attributePath string, data any) ([]string, err
 		return []string{}, err
 	}
 
-	ifArr, ok := val.([]any)
-	if !ok {
+	switch typed := val.(type) {
+	case string:
+		if typed == "" {
+			return []string{}, nil
+		}
+		return []string{typed}, nil
+	case []any:
+		result := []string{}
+		for _, v := range typed {
+			if strVal, ok := v.(string); ok {
+				result = append(result, strVal)
+			}
+		}
+		return result, nil
+	default:
 		return []string{}, nil
 	}
-
-	result := []string{}
-	for _, v := range ifArr {
-		if strVal, ok := v.(string); ok {
-			result = append(result, strVal)
-		}
-	}
-
-	return result, nil
 }
 
 // SearchJSONForStringAttr searches for a specific attribute in a JSON object and returns a string.
