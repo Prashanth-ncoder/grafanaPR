@@ -93,6 +93,16 @@ func (r DiffReport) Paths() []string {
 	return result
 }
 
+// HasPath returns true if any diff has exactly the given path.
+func (r DiffReport) HasPath(path string) bool {
+	for _, diff := range r {
+		if diff.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
 type Diff struct {
 	// Path to the field that has difference separated by period. Array index and key are designated by square brackets.
 	// For example, Annotations[12345].Data.Fields[0].ID

@@ -201,3 +201,29 @@ func TestGetDiffsForField(t *testing.T) {
 		require.Empty(t, result.Paths())
 	})
 }
+
+func TestDiffReport_HasPath(t *testing.T) {
+	report := DiffReport{
+		{Path: "Data.Fields"},
+		{Path: "Name"},
+	}
+
+	t.Run("true for exact match", func(t *testing.T) {
+		assert.True(t, report.HasPath("Name"))
+		assert.True(t, report.HasPath("Data.Fields"))
+	})
+	t.Run("false for prefix-only match", func(t *testing.T) {
+		assert.False(t, report.HasPath("Data"))
+		assert.False(t, report.HasPath("Data.Fields.ID"))
+	})
+	t.Run("false for unknown path", func(t *testing.T) {
+		assert.False(t, report.HasPath("Other"))
+	})
+	t.Run("false for empty report", func(t *testing.T) {
+		assert.False(t, DiffReport{}.HasPath("Name"))
+	})
+	t.Run("false for nil report", func(t *testing.T) {
+		var nilReport DiffReport
+		assert.False(t, nilReport.HasPath("Name"))
+	})
+}
