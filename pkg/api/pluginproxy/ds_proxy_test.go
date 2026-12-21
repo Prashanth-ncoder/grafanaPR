@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode/utf8"
 	"testing"
 	"time"
 
@@ -898,6 +899,63 @@ func TestDataSourceProxy_userAgentHeader(t *testing.T) {
 
 		assert.Equal(t, "Grafana/5.3.0 "+exact, req.Header.Get("User-Agent"))
 	})
+}
+
+func TestDataSourceProxy_userAgentTruncationKeepsMultiByteCharacters(t *testing.T) {
+	ds := &datasources.DataSource{Type: datasources.DS_GRAPHITE, URL: "http://graphite:8080"}
+
+	// "é" is 2 bytes: 254 ASCII bytes + "é" straddles the 255-byte cap.
+	// "€" is 3 bytes: 253 ASCII bytes + "€" also straddles it.
+	cases := map[string]struct {
+		in, want string
+	}{
+		"2-byte rune across the cap": {strings.Repeat("a", 254) + "é" + "tail", strings.Repeat("a", 254)},
+		"3-byte rune across the cap": {strings.Repeat("a", 254) + "€" + "tail", strings.Repeat("a", 254)},
+		"rune ending exactly at cap": {strings.Repeat("a", 253) + "€" + "tail", strings.Repeat("a", 253) + "€"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			proxy, err := setupDSProxyTest(t, newReqContext(t), ds, nil, "/render", func(p *DataSourceProxy) {
+				p.settings = &DataSourceProxySettings{DataProxyForwardUserAgent: true, DataProxyForwardAcceptLanguage: true}
+			})
+			require.NoError(t, err)
+
+			req, err := http.NewRequest(http.MethodGet, "http://grafana.com/sub", nil)
+			require.NoError(t, err)
+			req.Header.Set("User-Agent", tc.in)
+
+			proxy.director(req)
+
+			got := req.Header.Get("User-Agent")
+			require.True(t, utf8.ValidString(got), "User-Agent is not valid UTF-8: %q", got)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestDataSourceProxy_acceptLanguageHeader(t *testing.T) {
+	ds := &datasources.DataSource{Type: datasources.DS_GRAPHITE, URL: "http://graphite:8080"}
+
+	for _, forward := range []bool{true, false} {
+		t.Run(fmt.Sprintf("forward_accept_language=%v", forward), func(t *testing.T) {
+			proxy, err := setupDSProxyTest(t, newReqContext(t), ds, nil, "/render", func(p *DataSourceProxy) {
+				p.settings = &DataSourceProxySettings{DataProxyForwardAcceptLanguage: forward}
+			})
+			require.NoError(t, err)
+
+			req, err := http.NewRequest(http.MethodGet, "http://grafana.com/sub", nil)
+			require.NoError(t, err)
+			req.Header.Set("Accept-Language", "de-DE,de;q=0.9")
+
+			proxy.director(req)
+
+			if forward {
+				assert.Equal(t, "de-DE,de;q=0.9", req.Header.Get("Accept-Language"))
+			} else {
+				assert.Empty(t, req.Header.Values("Accept-Language"))
+			}
+		})
+	}
 }
 
 // test DataSourceProxy request handling.

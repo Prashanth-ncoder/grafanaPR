@@ -421,6 +421,7 @@ type Cfg struct {
 	DataProxySeriesLimit           int64
 	DataProxyUserAgent             string
 	DataProxyForwardUserAgent      bool
+	DataProxyForwardAcceptLanguage bool
 
 	// DistributedCache
 	RemoteCacheOptions *RemoteCacheSettings
