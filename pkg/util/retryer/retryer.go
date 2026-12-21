@@ -16,6 +16,13 @@ const (
 // Retry retries the provided function using exponential backoff, starting with `minDelay` between attempts, and increasing to
 // `maxDelay` after each failure. Stops when the provided function returns `FuncComplete`, or `maxRetries` is reached.
 func Retry(body func() (RetrySignal, error), maxRetries int, minDelay time.Duration, maxDelay time.Duration) error {
+	if maxRetries <= 0 {
+		return errors.New("maxRetries must be greater than 0")
+	}
+	if minDelay > maxDelay {
+		return errors.New("minDelay must not be greater than maxDelay")
+	}
+
 	currentDelay := minDelay
 	var ticker *time.Ticker
 
