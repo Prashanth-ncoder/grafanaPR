@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"unicode/utf8"
 	"testing"
 	"time"
 	"unicode/utf8"
