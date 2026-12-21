@@ -221,6 +221,15 @@ func TestLoadingSettings(t *testing.T) {
 		require.Equal(t, "1", props["map.test"])
 	})
 
+	t.Run("Should keep '=' characters inside command line values", func(t *testing.T) {
+		cfg := NewCfg()
+		props := cfg.getCommandLineProperties([]string{"cfg:server.root_url=http://host/grafana?x=1&y=a=b", "cfg:empty="})
+
+		require.Equal(t, 2, len(props))
+		require.Equal(t, "http://host/grafana?x=1&y=a=b", props["server.root_url"])
+		require.Equal(t, "", props["empty"])
+	})
+
 	t.Run("Should be able to override via command line", func(t *testing.T) {
 		if runtime.GOOS == windows {
 			cfg := NewCfg()
