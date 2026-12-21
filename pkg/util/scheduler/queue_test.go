@@ -38,6 +38,55 @@ func QueueOptionsWithDefaults(opts *QueueOptions) *QueueOptions {
 func TestQueue(t *testing.T) {
 	t.Parallel()
 
+	t.Run("TenantLen", func(t *testing.T) {
+		t.Parallel()
+
+		ctx := t.Context()
+		q := NewQueue(QueueOptionsWithDefaults(nil))
+		require.NoError(t, services.StartAndAwaitRunning(ctx, q))
+		defer func() {
+			require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
+		}()
+
+		require.Equal(t, 0, q.TenantLen("unknown"))
+
+		for range 3 {
+			require.NoError(t, q.Enqueue(ctx, "a", func() {}))
+		}
+		require.NoError(t, q.Enqueue(ctx, "b", func() {}))
+		require.Equal(t, 3, q.TenantLen("a"))
+		require.Equal(t, 1, q.TenantLen("b"))
+		require.Equal(t, 0, q.TenantLen("unknown"))
+
+		// concurrent readers while draining and refilling
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() {
+				for range 50 {
+					require.LessOrEqual(t, q.TenantLen("a"), 3)
+				}
+			})
+		}
+		for range 4 {
+			dctx, cancel := context.WithTimeout(ctx, time.Second)
+			_, err := q.Dequeue(dctx)
+			cancel()
+			require.NoError(t, err)
+		}
+		wg.Wait()
+		require.Equal(t, 0, q.TenantLen("a"))
+		require.Equal(t, 0, q.TenantLen("b"))
+	})
+
+	t.Run("TenantLenAfterStop", func(t *testing.T) {
+		t.Parallel()
+
+		q := NewQueue(QueueOptionsWithDefaults(nil))
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
+		require.Equal(t, 0, q.TenantLen("a"))
+	})
+
 	t.Run("SimpleEnqueueAndDequeue", func(t *testing.T) {
 		t.Parallel()
 
