@@ -97,6 +97,32 @@ func TestPrepareProxyRequest(t *testing.T) {
 	})
 }
 
+func TestSetViaHeader(t *testing.T) {
+	tcs := []struct {
+		name     string
+		existing string
+		expected string
+	}{
+		{"no existing header", "", "1.1 grafana"},
+		{"unrelated existing header", "1.1 other", "1.1 grafana, 1.1 other"},
+		{"same entry only is unchanged", "1.1 grafana", "1.1 grafana"},
+		{"same entry first is unchanged", "1.1 grafana, 1.0 other", "1.1 grafana, 1.0 other"},
+		{"same entry not first is added", "1.0 other, 1.1 grafana", "1.1 grafana, 1.0 other, 1.1 grafana"},
+		{"different version is added", "1.0 grafana", "1.1 grafana, 1.0 grafana"},
+		{"lookalike entry is added", "1.1 grafana-foo", "1.1 grafana, 1.1 grafana-foo"},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			header := http.Header{}
+			if tc.existing != "" {
+				header.Set("Via", tc.existing)
+			}
+			SetViaHeader(header, 1, 1)
+			require.Equal(t, tc.expected, header.Get("Via"))
+		})
+	}
+}
+
 func TestClearCookieHeader(t *testing.T) {
 	t.Run("Clear cookie header should clear Cookie header", func(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
