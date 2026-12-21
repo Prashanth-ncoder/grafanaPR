@@ -41,11 +41,17 @@ func isBinary(buf []byte) bool {
 	if len(buf) < 24 {
 		return false
 	}
-	for i := range 24 {
-		charCode, _ := utf8.DecodeRuneInString(string(buf[i]))
-		if charCode == 65533 || charCode <= 8 {
+	window := buf[:24]
+	for i := 0; i < len(window); {
+		// A character cut off by the end of the window is not evidence of binary content.
+		if !utf8.FullRune(window[i:]) {
+			return false
+		}
+		charCode, size := utf8.DecodeRune(window[i:])
+		if (charCode == utf8.RuneError && size == 1) || charCode <= 8 {
 			return true
 		}
+		i += size
 	}
 	return false
 }

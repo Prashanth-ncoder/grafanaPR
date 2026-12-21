@@ -1,6 +1,7 @@
 package util_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/util"
@@ -29,6 +30,15 @@ func TestIsSvg(t *testing.T) {
   <circle cx="50" cy="50" r="40" stroke="black" stroke-width="2" fill="red" />
   <text x="50" y="50" font-family="Arial" font-size="20" fill="white" text-anchor="middle">Hello</text>
 </svg>`, true},
+		"invalid utf-8 in first 24 bytes":                {"<svg>" + strings.Repeat("\xff\xfe", 12) + "</svg>", false},
+		"single invalid byte in first 24 bytes":          {"<svg>" + strings.Repeat("a", 8) + "\xff" + strings.Repeat("a", 10) + "</svg>", false},
+		"valid 2-byte utf-8 in first 24 bytes":           {"<svg><text>é" + strings.Repeat("a", 20) + "</text></svg>", true},
+		"valid 4-byte emoji in first 24 bytes":           {"<svg><text>😀" + strings.Repeat("a", 20) + "</text></svg>", true},
+		"control byte in first 24 bytes":                 {"<svg>" + strings.Repeat("a", 8) + "\x01" + strings.Repeat("a", 10) + "</svg>", false},
+		"nul byte in first 24 bytes":                     {"<svg>" + strings.Repeat("a", 8) + "\x00" + strings.Repeat("a", 10) + "</svg>", false},
+		"valid character cut off by 24-byte window":      {"<svg>" + strings.Repeat("a", 18) + "é</svg>", true},
+		"valid emoji cut off by 24-byte window":          {"<svg>" + strings.Repeat("a", 18) + "😀</svg>", true},
+		"invalid bytes after first 24 bytes are ignored": {"<svg>" + strings.Repeat("a", 20) + "\xff\xfe</svg>", true},
 	}
 
 	for name, test := range tests {
