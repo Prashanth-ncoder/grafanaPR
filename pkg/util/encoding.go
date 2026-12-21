@@ -65,13 +65,12 @@ func GetBasicAuthHeader(user string, password string) string {
 
 // DecodeBasicAuthHeader decodes user and password from a basic auth header.
 func DecodeBasicAuthHeader(header string) (string, string, error) {
-	var code string
 	parts := strings.SplitN(header, " ", 2)
-	if len(parts) == 2 && parts[0] == "Basic" {
-		code = parts[1]
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Basic") {
+		return "", "", errors.New("invalid basic auth header")
 	}
 
-	decoded, err := base64.StdEncoding.DecodeString(code)
+	decoded, err := base64.StdEncoding.DecodeString(parts[1])
 	if err != nil {
 		return "", "", err
 	}
