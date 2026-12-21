@@ -476,7 +476,10 @@ func (c *Cache[K, V]) run(ctx context.Context, key K, e *entry[V], gen uint64, f
 			dropped = err == nil
 		}
 		flt.value, flt.err = value, err
-		delete(c.flights, key)
+		// Delete may have replaced this flight with a newer one for the same key.
+		if c.flights[key] == flt {
+			delete(c.flights, key)
+		}
 		c.mu.Unlock()
 
 		result := loadSuccess
@@ -497,8 +500,8 @@ func (c *Cache[K, V]) run(ctx context.Context, key K, e *entry[V], gen uint64, f
 			logger.Warn("swrcache refresh failed, serving stale value", "cache", c.opts.MetricsPrefix, "key", key, "error", err)
 		}
 		if dropped {
-			// Only get adds entries and each key has one flight, so eviction is the only cause.
-			logger.Debug("swrcache dropped a load result for an evicted key", "cache", c.opts.MetricsPrefix, "key", key)
+			// The entry was evicted or deleted while the load ran.
+			logger.Debug("swrcache dropped a load result for an evicted or deleted key", "cache", c.opts.MetricsPrefix, "key", key)
 		}
 		// Last, so that a caller that returns from Get can observe the metrics, span and logs.
 		close(flt.done)
@@ -520,6 +523,16 @@ func (c *Cache[K, V]) MarkStale(key K) {
 	if e, ok := c.entries.Peek(key); ok {
 		markStale(e)
 	}
+}
+
+// Delete removes key from the cache, so the next read of key calls the loader. A load running for
+// key does not put the entry back: it completes for the reads already waiting on it, but a read
+// that arrives after Delete starts a new load. A key not in the cache is ignored.
+func (c *Cache[K, V]) Delete(key K) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries.Remove(key)
+	delete(c.flights, key)
 }
 
 // MarkAllStale is MarkStale for every key.
