@@ -9,12 +9,13 @@ import (
 )
 
 type DataSourceProxySettings struct {
-	SendUserHeader            bool
-	DataProxyUserAgent        string
-	DataProxyForwardUserAgent bool
-	LoginCookieName           string
-	DataProxyLogging          bool
-	DataProxyWhiteList        map[string]bool
+	SendUserHeader                 bool
+	DataProxyUserAgent             string
+	DataProxyForwardUserAgent      bool
+	DataProxyForwardAcceptLanguage bool
+	LoginCookieName                string
+	DataProxyLogging               bool
+	DataProxyWhiteList             map[string]bool
 
 	// Load azure settings (avoid fetching the settings unless we are running azure)
 	GetAzureSettings func(context.Context) (*azsettings.AzureSettings, error)
@@ -22,12 +23,13 @@ type DataSourceProxySettings struct {
 
 func NewDataSourceProxySettings(cfg *setting.Cfg) *DataSourceProxySettings {
 	return &DataSourceProxySettings{
-		SendUserHeader:            cfg.SendUserHeader,
-		DataProxyUserAgent:        cfg.DataProxyUserAgent,
-		DataProxyForwardUserAgent: cfg.DataProxyForwardUserAgent,
-		LoginCookieName:           cfg.LoginCookieName,
-		DataProxyLogging:          cfg.DataProxyLogging,
-		DataProxyWhiteList:        cfg.DataProxyWhiteList,
+		SendUserHeader:                 cfg.SendUserHeader,
+		DataProxyUserAgent:             cfg.DataProxyUserAgent,
+		DataProxyForwardUserAgent:      cfg.DataProxyForwardUserAgent,
+		DataProxyForwardAcceptLanguage: cfg.DataProxyForwardAcceptLanguage,
+		LoginCookieName:                cfg.LoginCookieName,
+		DataProxyLogging:               cfg.DataProxyLogging,
+		DataProxyWhiteList:             cfg.DataProxyWhiteList,
 
 		GetAzureSettings: func(context.Context) (*azsettings.AzureSettings, error) {
 			return cfg.Azure, nil

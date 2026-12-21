@@ -421,6 +421,7 @@ type Cfg struct {
 	DataProxySeriesLimit           int64
 	DataProxyUserAgent             string
 	DataProxyForwardUserAgent      bool
+	DataProxyForwardAcceptLanguage bool
 
 	// DistributedCache
 	RemoteCacheOptions *RemoteCacheSettings
@@ -1349,7 +1350,8 @@ func (cfg *Cfg) getCommandLineProperties(args []string) map[string]string {
 		}
 
 		trimmed := strings.TrimPrefix(arg, "cfg:")
-		parts := strings.Split(trimmed, "=")
+		// split on the first "=" only so values may contain "=" (e.g. URLs with query strings)
+		parts := strings.SplitN(trimmed, "=", 2)
 		if len(parts) != 2 {
 			cfg.Logger.Error("Invalid command line argument.", "argument", arg)
 			os.Exit(1)
