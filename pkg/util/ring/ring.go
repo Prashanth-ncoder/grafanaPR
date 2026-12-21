@@ -5,7 +5,8 @@ package ring
 // for concurrent use, and the zero value is ready for use. Dequeued and cleared
 // items are zeroed in the underlying slice to release references and allow
 // garbage collection. Leaving growth and shrinkage of the internal slice apart,
-// which can be directly controlled, all operations are allocation free.
+// which can be directly controlled, all operations are allocation free except
+// Snapshot, which allocates a new slice.
 type Ring[T any] struct {
 	buf       []T
 	stats     RingStats
@@ -189,6 +190,19 @@ func (rq *Ring[T]) Peek() (v T) {
 	}
 
 	return rq.buf[rq.back]
+}
+
+// Snapshot returns a new slice with a shallow copy of all items, from oldest to
+// newest, without removing them. It returns an empty, non-nil slice if the Ring
+// is empty.
+func (rq *Ring[T]) Snapshot() []T {
+	s := make([]T, rq.len)
+	if rq.len > 0 {
+		chunk1 := min(rq.back+rq.len, len(rq.buf))
+		copied := copy(s, rq.buf[rq.back:chunk1])
+		copy(s[copied:], rq.buf[:rq.len-copied])
+	}
+	return s
 }
 
 // Dequeue removes the oldest enqueued item and returns it. If the Ring is

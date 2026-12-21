@@ -240,6 +240,52 @@ func TestRing(t *testing.T) {
 		require.Equal(t, dHalfLen, q.Cap())
 	})
 
+	t.Run("snapshot", func(t *testing.T) {
+		t.Parallel()
+
+		// empty rings, with and without a buffer
+		q := new(Ring[int])
+		got := q.Snapshot()
+		require.NotNil(t, got)
+		require.Empty(t, got)
+
+		q.Grow(dHalfLen)
+		got = q.Snapshot()
+		require.NotNil(t, got)
+		require.Empty(t, got)
+
+		// unwrapped
+		q = new(Ring[int])
+		enq(t, q, data...)
+		got = q.Snapshot()
+		require.Equal(t, data, got)
+
+		// a snapshot is a copy: changing it does not affect the ring
+		got[0] = -1
+		require.Equal(t, data[0], q.Peek())
+
+		// wrapped: back > 0 and back+len > cap
+		q = new(Ring[int])
+		q.Max = dLen
+		enq(t, q, data...)
+		enq(t, q, lData...)
+		require.Greater(t, q.back+q.len, q.Cap())
+		require.Equal(t, append(slices.Clone(rData), lData...), q.Snapshot())
+
+		// ring is unchanged by Snapshot
+		var before, after RingStats
+		q.WriteStats(&before)
+		backBefore, bufBefore := q.back, slices.Clone(q.buf)
+		_ = q.Snapshot()
+		q.WriteStats(&after)
+		require.Equal(t, before, after)
+		require.Equal(t, backBefore, q.back)
+		require.Equal(t, bufBefore, q.buf)
+		require.Equal(t, dLen, q.Len())
+		require.Equal(t, dLen, q.Cap())
+		deqAll(t, q, append(slices.Clone(rData), lData...)...)
+	})
+
 	t.Run("growing and shrinking invariants - no min, no max", func(t *testing.T) {
 		t.Parallel()
 		q, expected := new(Ring[int]), new(Ring[int])
