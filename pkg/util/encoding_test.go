@@ -23,6 +23,35 @@ func TestGetBasicAuthHeader_Encoding(t *testing.T) {
 		assert.Equal(t, "grafana", username)
 		assert.Equal(t, "1234", password)
 	})
+
+	t.Run("decoding accepts the scheme in any letter case", func(t *testing.T) {
+		for _, header := range []string{
+			"Basic Z3JhZmFuYToxMjM0",
+			"basic Z3JhZmFuYToxMjM0",
+			"BASIC Z3JhZmFuYToxMjM0",
+		} {
+			username, password, err := DecodeBasicAuthHeader(header)
+			require.NoError(t, err, header)
+			assert.Equal(t, "grafana", username, header)
+			assert.Equal(t, "1234", password, header)
+		}
+	})
+
+	t.Run("decoding keeps everything after the first colon in the password", func(t *testing.T) {
+		username, password, err := DecodeBasicAuthHeader(GetBasicAuthHeader("grafana", "pa:ss:word"))
+		require.NoError(t, err)
+		assert.Equal(t, "grafana", username)
+		assert.Equal(t, "pa:ss:word", password)
+	})
+
+	t.Run("decoding rejects headers that are not basic", func(t *testing.T) {
+		for _, header := range []string{"Bearer abc", "test", "", "Basicc Z3JhZmFuYToxMjM0"} {
+			username, password, err := DecodeBasicAuthHeader(header)
+			require.Error(t, err, header)
+			assert.Empty(t, username, header)
+			assert.Empty(t, password, header)
+		}
+	})
 }
 
 func TestEncodePassword(t *testing.T) {
