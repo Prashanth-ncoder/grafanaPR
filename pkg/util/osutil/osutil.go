@@ -25,6 +25,10 @@ func (RealEnv) Getenv(key string) string {
 	return os.Getenv(key)
 }
 
+func (RealEnv) LookupEnv(key string) (string, bool) {
+	return os.LookupEnv(key)
+}
+
 // MapEnv is a fake implementing Env interface. It is purposefully not
 // concurrency-safe, so if your tests using it panic due to concurrent map
 // access, then you need to fix a data race in your code. This is
@@ -39,4 +43,9 @@ func (m MapEnv) Setenv(key, value string) error {
 
 func (m MapEnv) Getenv(key string) string {
 	return m[key]
+}
+
+func (m MapEnv) LookupEnv(key string) (string, bool) {
+	v, ok := m[key]
+	return v, ok
 }
