@@ -4,7 +4,7 @@ import (
 	"gopkg.in/ini.v1"
 )
 
-const maxNestedFolderDepth = 7
+const maxNestedFolderDepth = 12
 const DefaultMaxNestedFolderDepth = 4
 
 func maxDeptFolderSettings(iniFile *ini.File) int {
