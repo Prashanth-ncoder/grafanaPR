@@ -19,6 +19,7 @@ import (
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/util"
 )
 
 // TokenExchangePath is the path of the local token exchange that plugins call
@@ -175,7 +176,7 @@ func validateLocalAPIURL(cfg *setting.Cfg, endpoint string, explicit bool) error
 		return invalidLocalAPIURL("local_api_url must identify a destination, not a wildcard listen address")
 	}
 	// Match ValidateHostHeader's comparison so the exchange POST cannot be redirected.
-	if cfg.EnforceDomain && !strings.EqualFold(strings.SplitN(u.Host, ":", 2)[0], cfg.Domain) {
+	if cfg.EnforceDomain && !strings.EqualFold(util.HostnameWithoutPort(u.Host), util.HostnameWithoutPort(cfg.Domain)) {
 		if !explicit {
 			return cannotInferLocalAPIURL("enforce_domain would redirect requests to the loopback address")
 		}
