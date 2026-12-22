@@ -123,14 +123,19 @@ func TestDateAge(t *testing.T) {
 	assert.Equal(t, "?", GetAgeString(time.Time{})) // base case
 
 	tests := map[time.Duration]string{
-		-1 * time.Hour:       "< 1 minute", // one hour in the future
-		0:                    "< 1 minute",
-		2 * time.Second:      "< 1 minute",
-		2 * time.Minute:      "2 minutes",
-		2 * time.Hour:        "2 hours",
-		3 * 24 * time.Hour:   "3 days",
-		67 * 24 * time.Hour:  "2 months",
-		409 * 24 * time.Hour: "1 year",
+		-1 * time.Hour:       "just now", // one hour in the future
+		0:                    "just now",
+		2 * time.Second:      "just now",
+		time.Minute:          "1 minute ago",
+		2 * time.Minute:      "2 minutes ago",
+		time.Hour:            "1 hour ago",
+		2 * time.Hour:        "2 hours ago",
+		24 * time.Hour:       "1 day ago",
+		3 * 24 * time.Hour:   "3 days ago",
+		31 * 24 * time.Hour:  "1 month ago",
+		67 * 24 * time.Hour:  "2 months ago",
+		409 * 24 * time.Hour: "1 year ago",
+		800 * 24 * time.Hour: "2 years ago",
 	}
 	for elapsed, expected := range tests {
 		assert.Equalf(

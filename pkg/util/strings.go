@@ -69,61 +69,37 @@ func SplitStringWithError(str string) ([]string, error) {
 	return result, nil
 }
 
-// GetAgeString returns a string representing certain time from years to minutes.
+// GetAgeString returns a friendly description of how long ago t was, using the
+// largest unit only, rounded down (for example "3 days ago"). Times under a
+// minute ago, or in the future, read "just now"; the zero time reads "?".
 func GetAgeString(t time.Time) string {
 	if t.IsZero() {
 		return "?"
 	}
 
-	sinceNow := time.Since(t)
-	minutes := sinceNow.Minutes()
-	years := int(math.Floor(minutes / 525600))
-	months := int(math.Floor(minutes / 43800))
-	days := int(math.Floor(minutes / 1440))
-	hours := int(math.Floor(minutes / 60))
-	var amount string
-	if years > 0 {
-		if years == 1 {
-			amount = "year"
-		} else {
-			amount = "years"
-		}
-		return fmt.Sprintf("%d %s", years, amount)
+	minutes := time.Since(t).Minutes()
+	units := []struct {
+		name    string
+		minutes float64
+	}{
+		{"year", 525600},
+		{"month", 43800},
+		{"day", 1440},
+		{"hour", 60},
+		{"minute", 1},
 	}
-	if months > 0 {
-		if months == 1 {
-			amount = "month"
-		} else {
-			amount = "months"
+	for _, u := range units {
+		n := int(math.Floor(minutes / u.minutes))
+		if n < 1 {
+			continue
 		}
-		return fmt.Sprintf("%d %s", months, amount)
-	}
-	if days > 0 {
-		if days == 1 {
-			amount = "day"
-		} else {
-			amount = "days"
+		if n == 1 {
+			return fmt.Sprintf("%d %s ago", n, u.name)
 		}
-		return fmt.Sprintf("%d %s", days, amount)
-	}
-	if hours > 0 {
-		if hours == 1 {
-			amount = "hour"
-		} else {
-			amount = "hours"
-		}
-		return fmt.Sprintf("%d %s", hours, amount)
-	}
-	if int(minutes) > 0 {
-		if int(minutes) == 1 {
-			amount = "minute"
-		} else {
-			amount = "minutes"
-		}
-		return fmt.Sprintf("%d %s", int(minutes), amount)
+		return fmt.Sprintf("%d %ss ago", n, u.name)
 	}
 
-	return "< 1 minute"
+	return "just now"
 }
 
 func RemainingDaysUntil(expiration time.Time) string {
