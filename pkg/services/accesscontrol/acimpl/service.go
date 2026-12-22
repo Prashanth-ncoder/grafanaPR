@@ -603,7 +603,18 @@ func (s *Service) getCachedTeamsPermissions(ctx context.Context, user identity.R
 			return nil, err
 		}
 
-		for teamID, teamPermissions := range teamsPermissions {
+		// The store omits teams without grants. Cache them as empty, otherwise
+		// they miss and hit the database on every request.
+		seen := make(map[int64]struct{}, len(miss))
+		for _, teamID := range miss {
+			if _, ok := seen[teamID]; ok {
+				continue
+			}
+			seen[teamID] = struct{}{}
+			teamPermissions := teamsPermissions[teamID]
+			if teamPermissions == nil {
+				teamPermissions = []accesscontrol.Permission{}
+			}
 			key := accesscontrol.ManagedPermissionCacheKey(accesscontrol.GetTeamPermissionCacheKey(teamID, orgID), s.excludeRedundantManagedPermissions(ctx))
 			s.cache.Set(key, teamPermissions, cacheTTL)
 			permissions = append(permissions, teamPermissions...)
