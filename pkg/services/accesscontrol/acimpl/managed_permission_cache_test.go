@@ -241,3 +241,32 @@ func TestManagedPermissionFilteringConcurrentAssemblies(t *testing.T) {
 		require.Equal(t, unfiltered, got.permissions)
 	})
 }
+
+func TestTeamWithoutManagedPermissionsIsCached(t *testing.T) {
+	const orgID int64 = 1
+	requester := &user.SignedInUser{UserID: 7, OrgID: orgID, OrgRole: org.RoleNone, TeamIDs: []int64{11, 12}}
+	cache := localcache.New(0, 0)
+	cache.Set(accesscontrol.GetBasicRolePermissionCacheKey(string(org.RoleNone), orgID), []accesscontrol.Permission{}, accesscontrol.PermissionCacheTTL)
+	cache.Set(accesscontrol.GetUserDirectPermissionCacheKey(requester), []accesscontrol.Permission{}, accesscontrol.PermissionCacheTTL)
+	cfg := setting.NewCfg()
+	cfg.RBAC.PermissionCache = true
+	store := actest.NewMockStore(t)
+	s := &Service{
+		openFeatureClient: openfeature.NewDefaultClient(),
+		cache:             cache,
+		cfg:               cfg,
+		store:             store,
+		actionResolver:    resourcepermissions.NewActionSetService(),
+	}
+	granted := accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:a"}
+	// Team 12 has no grants, so the store omits it.
+	store.On("GetTeamsPermissions", mock.Anything, mock.Anything).
+		Return(map[int64][]accesscontrol.Permission{11: {granted}}, nil).Once()
+
+	for range 3 {
+		got, err := s.getCachedTeamsPermissions(t.Context(), requester, accesscontrol.Options{})
+		require.NoError(t, err)
+		require.Equal(t, []accesscontrol.Permission{granted}, got)
+	}
+	store.AssertNumberOfCalls(t, "GetTeamsPermissions", 1)
+}

@@ -79,3 +79,18 @@ func TestNewURLQueryReader(t *testing.T) {
 	assert.Equal(t, "baz2", uqr.Get("bar2", "foodef"), "second param")
 	assert.Equal(t, "foodef", uqr.Get("bar3", "foodef"), "non-existing param, use fallback")
 }
+
+func TestHostnameWithoutPort(t *testing.T) {
+	for in, want := range map[string]string{
+		"localhost":        "localhost",
+		"localhost:3000":   "localhost",
+		"127.0.0.1:3000":   "127.0.0.1",
+		"::1":              "::1",
+		"[::1]":            "::1",
+		"[::1]:3000":       "::1",
+		"[2001:db8::1]:80": "2001:db8::1",
+		"localhost:":       "localhost",
+	} {
+		require.Equal(t, want, HostnameWithoutPort(in), in)
+	}
+}
