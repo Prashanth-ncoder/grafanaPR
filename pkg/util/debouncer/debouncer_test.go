@@ -220,3 +220,79 @@ func TestDebouncer(t *testing.T) {
 		})
 	})
 }
+
+func TestDebouncerMaxWaitFor(t *testing.T) {
+	const (
+		minWait   = 50 * time.Millisecond
+		maxWait   = 500 * time.Millisecond
+		tickEvery = 20 * time.Millisecond
+	)
+
+	// run keeps adding every key more often than minWait for 'duration' and returns
+	// the time at which each key was first processed.
+	run := func(t *testing.T, maxWaitFor func(string) time.Duration, duration time.Duration, keys ...string) map[string]time.Duration {
+		processed := make(map[string]time.Duration)
+		synctest.Test(t, func(t *testing.T) {
+			var mu sync.Mutex
+			start := time.Now()
+
+			group, err := NewGroup(DebouncerOpts[string]{
+				BufferSize: 10,
+				ProcessHandler: func(_ context.Context, key string) error {
+					mu.Lock()
+					defer mu.Unlock()
+					if _, ok := processed[key]; !ok {
+						processed[key] = time.Since(start)
+					}
+					return nil
+				},
+				MinWait:    minWait,
+				MaxWait:    maxWait,
+				MaxWaitFor: maxWaitFor,
+			})
+			require.NoError(t, err)
+
+			group.Start(t.Context())
+			defer group.Stop()
+
+			for time.Since(start) < duration {
+				for _, k := range keys {
+					require.NoError(t, group.Add(k))
+				}
+				synctest.Sleep(tickEvery)
+			}
+			synctest.Wait()
+		})
+		return processed
+	}
+
+	t.Run("key with a shorter max wait is flushed at its own deadline while events keep arriving", func(t *testing.T) {
+		processed := run(t, func(key string) time.Duration {
+			if key == "fast" {
+				return 100 * time.Millisecond
+			}
+			return 0
+		}, 700*time.Millisecond, "fast", "slow")
+
+		require.Equal(t, 100*time.Millisecond, processed["fast"])
+		require.Equal(t, maxWait, processed["slow"])
+	})
+
+	t.Run("zero or negative override uses the global max wait", func(t *testing.T) {
+		processed := run(t, func(key string) time.Duration {
+			if key == "zero" {
+				return 0
+			}
+			return -time.Second
+		}, 700*time.Millisecond, "zero", "negative")
+
+		require.Equal(t, maxWait, processed["zero"])
+		require.Equal(t, maxWait, processed["negative"])
+	})
+
+	t.Run("unset option keeps default behaviour", func(t *testing.T) {
+		processed := run(t, nil, 700*time.Millisecond, "key1")
+
+		require.Equal(t, maxWait, processed["key1"])
+	})
+}
