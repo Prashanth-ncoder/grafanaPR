@@ -300,6 +300,20 @@ func (j *Json) CheckGet(key string) (*Json, bool) {
 	return nil, false
 }
 
+// Has reports whether `j` is an object containing `key`, even when its value is null.
+// It returns false for a nil `j` or a non-object.
+func (j *Json) Has(key string) bool {
+	if j == nil {
+		return false
+	}
+	m, err := j.Map()
+	if err != nil {
+		return false
+	}
+	_, ok := m[key]
+	return ok
+}
+
 // Map type asserts to `map`
 func (j *Json) Map() (map[string]any, error) {
 	if m, ok := (j.data).(map[string]any); ok {

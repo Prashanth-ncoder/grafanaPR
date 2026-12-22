@@ -315,3 +315,28 @@ func TestEmpty(t *testing.T) {
 		})
 	}
 }
+
+func TestHas(t *testing.T) {
+	js, err := NewJson([]byte(`{"a": 1, "n": null}`))
+	require.NoError(t, err)
+
+	var nilJSON *Json
+	testCases := []struct {
+		name string
+		j    *Json
+		key  string
+		want bool
+	}{
+		{"existing key", js, "a", true},
+		{"null value", js, "n", true},
+		{"missing key", js, "missing", false},
+		{"non-object", NewFromAny([]any{1}), "a", false},
+		{"null wrapper", NewFromAny(nil), "a", false},
+		{"nil receiver", nilJSON, "a", false},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.j.Has(tc.key))
+		})
+	}
+}
