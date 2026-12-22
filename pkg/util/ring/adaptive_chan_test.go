@@ -2,6 +2,7 @@ package ring
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -269,4 +270,129 @@ func ctxFromTestWithDefault(t *testing.T, d time.Duration) context.Context {
 	ctx, cancel := context.WithDeadline(context.WithoutCancel(t.Context()), deadline)
 	t.Cleanup(cancel)
 	return ctx
+}
+
+func TestAdaptiveChanBlockWhenFull(t *testing.T) {
+	t.Parallel()
+
+	setMax := func(t *testing.T, ctrl *AdaptiveChanController, n int) {
+		t.Helper()
+		require.NoError(t, ctrl.Max(ctxFromTest(t), n))
+	}
+
+	// sendAsync sends v in a goroutine and returns a channel that is closed
+	// once the send completed.
+	sendAsync := func(wg *sync.WaitGroup, send chan<- int, v int) <-chan struct{} {
+		done := make(chan struct{})
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer close(done)
+			send <- v
+		}()
+		return done
+	}
+
+	t.Run("blocked sender resumes after one receive, nothing dropped", func(t *testing.T) {
+		t.Parallel()
+		send, recv, ctrl := AdaptiveChan[int](BlockWhenFull())
+		cleanupAC(t, send, recv, ctrl)
+		setMax(t, ctrl, 3)
+
+		sendNonBlock(t, send, 1, 2, 3)
+
+		var wg sync.WaitGroup
+		done := sendAsync(&wg, send, 4)
+		select {
+		case <-done:
+			t.Fatal("send at Max did not block")
+		case <-time.After(50 * time.Millisecond):
+		}
+
+		recvNonBlock(t, recv, 1)
+		select {
+		case <-done:
+		case <-ctxFromTest(t).Done():
+			t.Fatal("blocked sender did not resume after a receive")
+		}
+		wg.Wait()
+
+		recvNonBlock(t, recv, 2, 3, 4)
+		var stats AdaptiveChanStats
+		require.NoError(t, ctrl.WriteStats(ctxFromTest(t), &stats))
+		require.Zero(t, stats.Dropped)
+		require.EqualValues(t, 4, stats.Enqueued)
+	})
+
+	t.Run("blocked sender gives up through its own context", func(t *testing.T) {
+		t.Parallel()
+		send, recv, ctrl := AdaptiveChan[int](BlockWhenFull())
+		cleanupAC(t, send, recv, ctrl)
+		setMax(t, ctrl, 1)
+		sendNonBlock(t, send, 1)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		result := make(chan error, 1)
+		go func() {
+			select {
+			case send <- 2:
+				result <- nil
+			case <-ctx.Done():
+				result <- ctx.Err()
+			}
+		}()
+		cancel()
+		require.ErrorIs(t, <-result, context.Canceled)
+
+		recvNonBlock(t, recv, 1)
+	})
+
+	t.Run("blocked sender exits on coordinated close, queued items delivered", func(t *testing.T) {
+		t.Parallel()
+		send, recv, ctrl := AdaptiveChan[int](BlockWhenFull())
+		setMax(t, ctrl, 2)
+		sendNonBlock(t, send, 1, 2)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case send <- 3:
+			case <-ctx.Done():
+			}
+		}()
+
+		cancel()
+		wg.Wait() // the sender has returned, so closing is safe
+		close(send)
+
+		recvNonBlock(t, recv, 1, 2)
+		shouldBeClosed(t, recv)
+		ctrl.Close()
+	})
+
+	t.Run("max not set never blocks", func(t *testing.T) {
+		t.Parallel()
+		send, recv, ctrl := AdaptiveChan[int](BlockWhenFull())
+		cleanupAC(t, send, recv, ctrl)
+
+		sendNonBlock(t, send, ints(100)...)
+		recvNonBlock(t, recv, ints(100)...)
+	})
+
+	t.Run("default overwrites oldest and counts dropped", func(t *testing.T) {
+		t.Parallel()
+		send, recv, ctrl := AdaptiveChan[int]()
+		cleanupAC(t, send, recv, ctrl)
+		setMax(t, ctrl, 3)
+
+		sendNonBlock(t, send, 1, 2, 3, 4, 5)
+		recvNonBlock(t, recv, 3, 4, 5)
+
+		var stats AdaptiveChanStats
+		require.NoError(t, ctrl.WriteStats(ctxFromTest(t), &stats))
+		require.EqualValues(t, 2, stats.Dropped)
+	})
 }
