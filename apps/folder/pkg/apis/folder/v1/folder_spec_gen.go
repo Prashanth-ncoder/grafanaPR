@@ -6,6 +6,7 @@ package v1
 type FolderSpec struct {
 	Title       string  `json:"title"`
 	Description *string `json:"description,omitempty"`
+	Owner       *string `json:"owner,omitempty"`
 }
 
 // NewFolderSpec creates a new FolderSpec object.
