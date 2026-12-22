@@ -67,7 +67,7 @@ func TestMaxDeptFolderSettings(t *testing.T) {
 		},
 		{
 			name:     "returns configured value when equals max",
-			iniValue: new("7"),
+			iniValue: new("12"),
 			expected: maxNestedFolderDepth,
 		},
 		{
