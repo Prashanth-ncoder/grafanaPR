@@ -1,13 +1,13 @@
 import { formatPrometheusDuration, isValidPrometheusDuration, parsePrometheusDuration } from './time';
 
 describe('isValidPrometheusDuration', () => {
-  const validDurations = ['20h30m10s45ms', '1m30s', '20s4h', '90s', '10s', '20h20h', '2d4h20m'];
+  const validDurations = ['20h30m10s45ms', '1m30s', '20s4h', '90s', '10s', '20h20h', '2d4h20m', '0'];
 
   it.each(validDurations)('%s should be valid', (duration) => {
     expect(isValidPrometheusDuration(duration)).toBe(true);
   });
 
-  const invalidDurations = ['20h 30m 10s 45ms', '10Y', 'sample text', 'm'];
+  const invalidDurations = ['20h 30m 10s 45ms', '10Y', 'sample text', 'm', '00', '0 ', '-0'];
 
   it.each(invalidDurations)('%s should NOT be valid', (duration) => {
     expect(isValidPrometheusDuration(duration)).toBe(false);
@@ -16,6 +16,7 @@ describe('isValidPrometheusDuration', () => {
 
 describe('parsePrometheusDuration', () => {
   const tests: Array<[string, number]> = [
+    ['0', 0],
     ['1ms', 1],
     ['1s', 1000],
     ['1m', 1000 * 60],
