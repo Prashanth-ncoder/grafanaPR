@@ -65,6 +65,11 @@ const (
 	// changing this value is discouraged because this could cause existing alert definition
 	// with intervals that are not exactly divided by this number not to be evaluated
 	SchedulerBaseInterval = 10 * time.Second
+
+	// Values of the jitter_strategy setting.
+	JitterStrategyGroup = "group"
+	JitterStrategyRule  = "rule"
+	JitterStrategyNever = "never"
 	// DefaultRuleEvaluationInterval indicates a default interval of for how long a rule should be evaluated to change state from Pending to Alerting
 	DefaultRuleEvaluationInterval          = SchedulerBaseInterval * 6 // == 60 seconds
 	stateHistoryDefaultEnabled             = true
@@ -126,6 +131,8 @@ type UnifiedAlertingSettings struct {
 	EvaluationTimeout                         time.Duration
 	EvaluationResultLimit                     int
 	DisableJitter                             bool
+	// JitterStrategy is the explicit jitter_strategy setting: "group", "rule" or "never". Empty means unset: DisableJitter and feature toggles decide.
+	JitterStrategy string
 	ExecuteAlerts                             bool
 	DefaultConfiguration                      string
 	Enabled                                   *bool                               // determines whether unified alerting is enabled. If it is nil then user did not define it and therefore its value will be determined during migration. Services should not use it directly.
@@ -507,6 +514,16 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 	// TODO: This was promoted from a feature toggle and is now the default behavior.
 	// We can consider removing the knob entirely in a release after 10.4.
 	uaCfg.DisableJitter = ua.Key("disable_jitter").MustBool(false)
+
+	uaCfg.JitterStrategy = strings.ToLower(strings.TrimSpace(ua.Key("jitter_strategy").String()))
+	switch uaCfg.JitterStrategy {
+	case "", JitterStrategyGroup, JitterStrategyRule, JitterStrategyNever:
+	default:
+		return fmt.Errorf("invalid value %q for setting 'jitter_strategy', must be one of: %s, %s, %s", uaCfg.JitterStrategy, JitterStrategyGroup, JitterStrategyRule, JitterStrategyNever)
+	}
+	if uaCfg.JitterStrategy != "" && uaCfg.DisableJitter && uaCfg.JitterStrategy != JitterStrategyNever {
+		cfg.Logger.Warn("Both 'jitter_strategy' and 'disable_jitter' are set; 'jitter_strategy' takes precedence", "jitter_strategy", uaCfg.JitterStrategy)
+	}
 
 	// The base interval of the scheduler for evaluating alerts.
 	// 1. It is used by the internal scheduler's timer to tick at this interval.
