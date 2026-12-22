@@ -6,7 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestJitter(t *testing.T) {
@@ -92,4 +94,37 @@ func TestJitter(t *testing.T) {
 			}
 		})
 	})
+}
+
+func TestJitterOffsetIntervalSmallerThanBase(t *testing.T) {
+	baseInterval := 10 * time.Second
+	for _, seconds := range []int64{0, 5, 9} {
+		for _, strategy := range []JitterStrategy{JitterByGroup, JitterByRule, JitterNever} {
+			r := ngmodels.RuleGen.With(ngmodels.RuleGen.WithInterval(time.Duration(seconds) * time.Second)).GenerateRef()
+			require.NotPanics(t, func() {
+				require.Zero(t, jitterOffsetInTicks(r, baseInterval, strategy))
+			})
+		}
+	}
+}
+
+func TestJitterStrategyFrom(t *testing.T) {
+	toggles := featuremgmt.WithFeatures()
+	testCases := []struct {
+		name     string
+		cfg      setting.UnifiedAlertingSettings
+		expected JitterStrategy
+	}{
+		{"default is by group", setting.UnifiedAlertingSettings{}, JitterByGroup},
+		{"disable_jitter alone disables jitter", setting.UnifiedAlertingSettings{DisableJitter: true}, JitterNever},
+		{"never", setting.UnifiedAlertingSettings{JitterStrategy: setting.JitterStrategyNever}, JitterNever},
+		{"group", setting.UnifiedAlertingSettings{JitterStrategy: setting.JitterStrategyGroup}, JitterByGroup},
+		{"rule", setting.UnifiedAlertingSettings{JitterStrategy: setting.JitterStrategyRule}, JitterByRule},
+		{"jitter_strategy wins over disable_jitter", setting.UnifiedAlertingSettings{JitterStrategy: setting.JitterStrategyRule, DisableJitter: true}, JitterByRule},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, JitterStrategyFrom(tc.cfg, toggles))
+		})
+	}
 }

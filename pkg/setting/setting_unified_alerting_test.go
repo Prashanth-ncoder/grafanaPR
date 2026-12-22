@@ -3,6 +3,7 @@ package setting
 import (
 	"math/rand"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -705,4 +706,41 @@ func TestReadMaxTrackedSeries(t *testing.T) {
 			require.Equal(t, tc.expected, cfg.UnifiedAlerting.RecordingRules.MaxTrackedSeries)
 		})
 	}
+}
+
+func TestJitterStrategySetting(t *testing.T) {
+	read := func(t *testing.T, kv map[string]string) (*Cfg, error) {
+		cfg := NewCfg()
+		f := ini.Empty()
+		s, err := f.NewSection("unified_alerting")
+		require.NoError(t, err)
+		for k, v := range kv {
+			_, err = s.NewKey(k, v)
+			require.NoError(t, err)
+		}
+		return cfg, cfg.ReadUnifiedAlertingSettings(f)
+	}
+
+	t.Run("unset", func(t *testing.T) {
+		cfg, err := read(t, nil)
+		require.NoError(t, err)
+		require.Empty(t, cfg.UnifiedAlerting.JitterStrategy)
+		require.False(t, cfg.UnifiedAlerting.DisableJitter)
+	})
+	for _, v := range []string{"group", "rule", "never", " Rule "} {
+		t.Run("accepts "+v, func(t *testing.T) {
+			cfg, err := read(t, map[string]string{"jitter_strategy": v})
+			require.NoError(t, err)
+			require.Equal(t, strings.ToLower(strings.TrimSpace(v)), cfg.UnifiedAlerting.JitterStrategy)
+		})
+	}
+	t.Run("disable_jitter still works", func(t *testing.T) {
+		cfg, err := read(t, map[string]string{"disable_jitter": "true"})
+		require.NoError(t, err)
+		require.True(t, cfg.UnifiedAlerting.DisableJitter)
+	})
+	t.Run("rejects invalid value", func(t *testing.T) {
+		_, err := read(t, map[string]string{"jitter_strategy": "bogus"})
+		require.ErrorContains(t, err, "jitter_strategy")
+	})
 }
