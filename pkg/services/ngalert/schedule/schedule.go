@@ -351,7 +351,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
 
-		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
+		invalidInterval := item.IntervalSeconds <= 0 || item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
 		if item.Type() != ruleRoutine.Type() {
 			// Restart rules that need it. For now we just replace them, we'll shut them down at the end of the tick.
@@ -376,7 +376,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 		itemFrequency := item.IntervalSeconds / int64(sch.baseInterval.Seconds())
 		offset := jitterOffsetInTicks(item, sch.baseInterval, sch.jitterEvaluations)
-		isReadyToRun := item.IntervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
+		isReadyToRun := (tickNum%itemFrequency)-offset == 0
 
 		if isReadyToRun {
 			logger.Debug("Rule is ready to run on the current tick", "tick", tick, "frequency", itemFrequency, "offset", offset)

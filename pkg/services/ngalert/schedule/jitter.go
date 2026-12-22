@@ -26,6 +26,15 @@ const (
 
 // JitterStrategyFrom returns the JitterStrategy indicated by the current Grafana feature toggles.
 func JitterStrategyFrom(cfg setting.UnifiedAlertingSettings, toggles featuremgmt.FeatureToggles) JitterStrategy {
+	// An explicit jitter_strategy wins over disable_jitter and over the feature toggle.
+	switch cfg.JitterStrategy {
+	case setting.JitterStrategyNever:
+		return JitterNever
+	case setting.JitterStrategyGroup:
+		return JitterByGroup
+	case setting.JitterStrategyRule:
+		return JitterByRule
+	}
 	strategy := JitterByGroup
 	if cfg.DisableJitter {
 		return JitterNever
@@ -41,13 +50,18 @@ func JitterStrategyFrom(cfg setting.UnifiedAlertingSettings, toggles featuremgmt
 }
 
 // jitterOffsetInTicks gives the jitter offset for a rule, in terms of a number of ticks relative to its interval and a base interval.
-// The resulting number of ticks is non-negative. We assume the rule is well-formed and has an IntervalSeconds greater to or equal than baseInterval.
+// The resulting number of ticks is non-negative. If the rule is not well-formed, i.e. its IntervalSeconds is smaller than baseInterval (including 0),
+// or baseInterval is shorter than a second, the rule cannot be spread across ticks and the offset is 0.
 func jitterOffsetInTicks(r *ngmodels.AlertRule, baseInterval time.Duration, strategy JitterStrategy) int64 {
 	if strategy == JitterNever {
 		return 0
 	}
 
-	itemFrequency := r.IntervalSeconds / int64(baseInterval.Seconds())
+	baseSeconds := int64(baseInterval.Seconds())
+	if baseSeconds <= 0 || r.IntervalSeconds < baseSeconds {
+		return 0
+	}
+	itemFrequency := r.IntervalSeconds / baseSeconds
 	offset := jitterHash(r, strategy) % uint64(itemFrequency)
 	// Offset is always nonnegative and less than int64.max, because above we mod by itemFrequency which fits in the positive half of int64.
 	// offset <= itemFrequency <= int64.max
