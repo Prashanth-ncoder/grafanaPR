@@ -100,3 +100,20 @@ func TestIntegrationGetUserPermissionsSources(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationTeamWithoutPermissionsIsCached(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	sql := db.NewTestStore(t)
+	cache := localcache.New(0, 0)
+	loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(),
+		cache, loaderConfig(true), &licensing.OSSLicensingService{}, nil)
+	requester := &user.SignedInUser{UserID: 7, UserUID: "8", OrgID: 1, OrgRole: org.RoleNone, TeamIDs: []int64{11}}
+	key := accesscontrol.GetTeamPermissionCacheKey(11, 1)
+
+	_, err := loader.GetUserPermissions(t.Context(), requester, accesscontrol.Options{})
+	require.NoError(t, err)
+
+	cached, ok := cache.Get(key)
+	require.True(t, ok, "a team without managed permissions must be cached, or every request queries the database")
+	require.Empty(t, cached)
+}
