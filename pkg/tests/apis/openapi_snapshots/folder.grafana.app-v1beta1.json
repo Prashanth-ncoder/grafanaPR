@@ -1517,6 +1517,9 @@
           "description": {
             "type": "string"
           },
+          "owner": {
+            "type": "string"
+          },
           "title": {
             "type": "string",
             "default": ""

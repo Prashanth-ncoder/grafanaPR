@@ -22,13 +22,13 @@ import (
 // are short-circuited instead of producing a burst of identical bad requests.
 //
 // The default DefaultMaxNestedFolderDepth is 4 and the hard ceiling
-// (maxNestedFolderDepth) is 7, so the deep path here uses 8 nested directories
+// (maxNestedFolderDepth) is 12, so the deep path here uses 13 nested directories
 // to guarantee a depth violation regardless of configuration.
 func TestIntegrationProvisioning_PullJobFolderDepthExceeded(t *testing.T) {
 	helper := sharedHelper(t)
 
 	const repo = "folder-depth-exceeded-repo"
-	const deepDir = "level1/level2/level3/level4/level5/level6/level7/level8"
+	const deepDir = "level1/level2/level3/level4/level5/level6/level7/level8/level9/level10/level11/level12/level13"
 
 	repoPath := filepath.Join(helper.ProvisioningPath, repo)
 	helper.CreateLocalRepo(t, common.TestRepo{
@@ -122,7 +122,7 @@ func TestIntegrationProvisioning_PullJobFolderDepthExceeded(t *testing.T) {
 	// to fail under any valid configuration. This keeps the test stable
 	// without coupling to the runtime value of MaxNestedFolderDepth.
 	assert.NotContains(t, managedSourcePaths,
-		"level1/level2/level3/level4/level5/level6/level7/level8",
+		"level1/level2/level3/level4/level5/level6/level7/level8/level9/level10/level11/level12/level13",
 		"the deepest folder must not be created — it exceeds the maximum folder depth allowed by the folder API")
 
 	// Pull condition must be a warning state, not Failure. The condition
