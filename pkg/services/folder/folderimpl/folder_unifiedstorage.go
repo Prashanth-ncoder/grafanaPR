@@ -371,6 +371,14 @@ func (s *Service) GetChildren(ctx context.Context, q *folder.GetChildrenQuery) (
 		return nil, folder.ErrBadRequest.Errorf("missing signed in user")
 	}
 
+	// Negative paging values would produce a negative search offset: treat them as unset.
+	if q.Limit < 0 {
+		q.Limit = 0
+	}
+	if q.Page < 0 {
+		q.Page = 0
+	}
+
 	if q.UID == folder.SharedWithMeFolderUID {
 		return s.GetSharedWithMe(ctx, q, false)
 	}
