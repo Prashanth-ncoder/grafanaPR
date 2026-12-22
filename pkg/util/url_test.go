@@ -92,6 +92,8 @@ func TestURLQueryReaderHas(t *testing.T) {
 		{"empty value", "a=", "a", true},
 		{"no equals sign", "a", "a", true},
 		{"empty query", "", "a", false},
+		{"repeated param", "a=1&a=2", "a", true},
+		{"url-encoded key", "a%20b=1", "a b", true},
 	}
 
 	for _, tc := range tests {
