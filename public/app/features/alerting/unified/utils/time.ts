@@ -60,6 +60,11 @@ const INVALID_FORMAT = new Error(
  * @returns Duration in milliseconds
  */
 export function parsePrometheusDuration(duration: string): number {
+  // a bare "0" is allowed (see INVALID_FORMAT message); it has no unit so the regexp below cannot match it
+  if (duration === '0') {
+    return 0;
+  }
+
   let input = duration;
   const parts: Array<[number, string]> = [];
 
