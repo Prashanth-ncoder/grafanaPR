@@ -15926,6 +15926,9 @@
         "createdBy": {
           "type": "string"
         },
+        "description": {
+          "type": "string"
+        },
         "hasAcl": {
           "type": "boolean"
         },
