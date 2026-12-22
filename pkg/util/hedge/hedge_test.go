@@ -860,3 +860,16 @@ func TestDoMaxAttemptsDeadlineLimitsHedges(t *testing.T) {
 		require.EqualValues(t, 3, calls.Load())
 	})
 }
+
+func TestDoAlreadyCancelledContextReturnsCauseWithoutAttempt(t *testing.T) {
+	cause := errors.New("caller gave up")
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cancel(cause)
+	var calls atomic.Int32
+	_, err := hedge.Do(ctx, hedge.Policy{Delay: time.Second, MaxAttempts: 3}, func(context.Context) (int, error) {
+		calls.Add(1)
+		return 1, nil
+	})
+	require.ErrorIs(t, err, cause)
+	require.EqualValues(t, 0, calls.Load())
+}
