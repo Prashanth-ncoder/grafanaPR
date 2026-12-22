@@ -91,7 +91,12 @@ type DebouncerOpts[T comparable] struct {
 	// MaxWait is the maximum time any event will wait before processing. Even if new events
 	// for the same key keep arriving, we guarantee processing after MaxWait from the first event.
 	MaxWait time.Duration
-	Reg     prometheus.Registerer
+	// MaxWaitFor optionally overrides MaxWait for a specific key. It is called once
+	// each time a key starts a new debounce cycle, so it must be cheap and safe for
+	// concurrent use.
+	// A zero or negative result means MaxWait is used. Nil means MaxWait for all keys.
+	MaxWaitFor func(key T) time.Duration
+	Reg        prometheus.Registerer
 
 	// clock can be used for testing to not having to relay on wall clock time.
 	clock clock.Clock
@@ -111,6 +116,7 @@ type Group[T comparable] struct {
 	processHandler ProcessFunc[T]
 	minWait        time.Duration
 	maxWait        time.Duration
+	maxWaitFor     func(T) time.Duration
 	metrics        *metrics
 
 	clock clock.Clock
@@ -182,6 +188,7 @@ func NewGroup[T comparable](opts DebouncerOpts[T]) (*Group[T], error) {
 		errorHandler:   opts.ErrorHandler,
 		minWait:        opts.MinWait,
 		maxWait:        opts.MaxWait,
+		maxWaitFor:     opts.MaxWaitFor,
 		metrics:        newMetrics(opts.Reg, opts.Name),
 		clock:          opts.clock,
 	}, nil
@@ -226,7 +233,13 @@ func (g *Group[T]) processValue(key T) {
 	g.debouncersMu.Lock()
 	deb, ok := g.debouncers[key]
 	if !ok {
-		deb = newDebouncer[T](g.minWait, g.maxWait, g.clock, key, func(v T) {
+		maxWait := g.maxWait
+		if g.maxWaitFor != nil {
+			if d := g.maxWaitFor(key); d > 0 {
+				maxWait = d
+			}
+		}
+		deb = newDebouncer[T](g.minWait, maxWait, g.clock, key, func(v T) {
 			g.processWithMetrics(g.ctx, v, g.processHandler)
 
 			g.debouncersMu.Lock()
