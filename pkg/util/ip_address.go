@@ -23,6 +23,12 @@ func SplitHostPortDefault(input, defaultHost, defaultPort string) (NetworkAddres
 		return addr, nil
 	}
 
+	// A bare IPv6 address has no brackets, so its colons cannot be told apart from a port separator
+	if ip, err := netip.ParseAddr(input); err == nil && ip.Is6() {
+		addr.Host = input
+		return addr, nil
+	}
+
 	start := 0
 	// Determine if IPv6 address, in which case IP address will be enclosed in square brackets
 	if strings.Index(input, "[") == 0 {
