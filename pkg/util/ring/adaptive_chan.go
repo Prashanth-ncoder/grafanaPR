@@ -51,7 +51,15 @@ var (
 // opportunity to discard all queued items as an administrative measure. This
 // doesn't terminate the queue, though, i.e. it doesn't close the send-only
 // channel.
-func AdaptiveChan[T any]() (send chan<- T, recv <-chan T, ctrl *AdaptiveChanController) {
+//
+// By default, once the internal *Ring reaches its Max, the oldest queued item
+// is overwritten and counted as dropped. See BlockWhenFull to change that.
+func AdaptiveChan[T any](opts ...AdaptiveChanOption) (send chan<- T, recv <-chan T, ctrl *AdaptiveChanController) {
+	var cfg adaptiveChanConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	internalSend := make(chan T)
 	internalRecv := make(chan T)
 	statsChan := make(chan AdaptiveChanStats)
@@ -88,8 +96,17 @@ func AdaptiveChan[T any]() (send chan<- T, recv <-chan T, ctrl *AdaptiveChanCont
 				dequeueChan = nil
 			}
 
+			// in blocking mode, stop receiving new items while the queue is at
+			// its valid Max by providing a nil channel, so senders wait without
+			// anything being dropped. The other branches stay active, so items
+			// can still be dequeued and the loop can't deadlock.
+			sendChan := internalSend
+			if cfg.blockWhenFull && maxIsValid(q.Min, q.Max) && q.Len() >= q.Max {
+				sendChan = nil
+			}
+
 			select {
-			case v, ok := <-internalSend: // blocks until something is queued
+			case v, ok := <-sendChan: // blocks until something is queued
 				if !ok {
 					// in was closed, so if we leave it like that the next
 					// iteration will keep receiving zero values with ok=false
@@ -142,6 +159,27 @@ func AdaptiveChan[T any]() (send chan<- T, recv <-chan T, ctrl *AdaptiveChanCont
 	}()
 
 	return internalSend, internalRecv, ctrl
+}
+
+type adaptiveChanConfig struct {
+	blockWhenFull bool
+}
+
+// AdaptiveChanOption configures an AdaptiveChan on creation.
+type AdaptiveChanOption func(*adaptiveChanConfig)
+
+// BlockWhenFull makes sends on the send-only channel wait while the queue holds
+// Max items, instead of overwriting the oldest item. A sender resumes once an
+// item is received and space frees up. It has no effect while Max is not valid
+// (zero, negative, or lower than Min).
+//
+// A sender that wants to give up early must select on the send and its own
+// context's Done channel. A sender blocked in a plain send panics if the
+// channel is closed concurrently, as with any Go channel, so producers must
+// coordinate closing with their blocked sends, e.g. by cancelling the context
+// first and closing only after the sending goroutines have returned.
+func BlockWhenFull() AdaptiveChanOption {
+	return func(c *adaptiveChanConfig) { c.blockWhenFull = true }
 }
 
 type acCmdType uint8
