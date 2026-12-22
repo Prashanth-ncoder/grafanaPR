@@ -1,6 +1,7 @@
 package util
 
 import (
+	"net"
 	"net/url"
 	"strings"
 )
@@ -49,4 +50,20 @@ func JoinURLFragments(a, b string) string {
 		return a + "/" + b
 	}
 	return a + b
+}
+
+// HostnameWithoutPort returns the hostname of a host, host:port, [ipv6] or
+// [ipv6]:port string, without brackets or port. A bare IPv6 address such as
+// "::1" is returned unchanged.
+func HostnameWithoutPort(hostport string) string {
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		return h
+	}
+	if strings.HasPrefix(hostport, "[") && strings.HasSuffix(hostport, "]") {
+		return hostport[1 : len(hostport)-1]
+	}
+	if strings.Count(hostport, ":") == 1 {
+		return hostport[:strings.Index(hostport, ":")]
+	}
+	return hostport
 }
