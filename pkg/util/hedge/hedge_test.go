@@ -3,6 +3,7 @@ package hedge_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -753,5 +754,109 @@ func TestDoWallDeadlineWaitsForCancellationCause(t *testing.T) {
 		cancel(cause)
 		require.Nil(t, scores)
 		require.ErrorIs(t, err, cause)
+	})
+}
+
+func TestDoMaxAttemptsStartsOneAttemptPerDelay(t *testing.T) {
+	for _, tc := range []struct{ max, want int }{{0, 2}, {1, 2}, {2, 2}, {-3, 2}, {3, 3}, {5, 5}} {
+		t.Run(fmt.Sprintf("max %d", tc.max), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				// Never succeeds until cancelled, so every hedge the policy allows is started.
+				_, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second, MaxAttempts: tc.max}, func(ctx context.Context) (int, error) {
+					calls.Add(1)
+					<-time.After(10 * time.Second)
+					return 0, errors.New("slow")
+				})
+				require.Error(t, err)
+				require.EqualValues(t, tc.want, calls.Load())
+			})
+		})
+	}
+}
+
+func TestDoMaxAttemptsIgnoredWithoutDelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		_, err := hedge.Do(t.Context(), hedge.Policy{MaxAttempts: 4}, func(context.Context) (int, error) {
+			calls.Add(1)
+			<-time.After(5 * time.Second)
+			return 1, nil
+		})
+		require.NoError(t, err)
+		require.EqualValues(t, 1, calls.Load())
+	})
+}
+
+func TestDoMaxAttemptsThirdAttemptWinsAndOthersCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		var cancelled atomic.Int32
+		value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second, MaxAttempts: 4}, func(ctx context.Context) (int, error) {
+			n := calls.Add(1)
+			if n == 3 {
+				return 3, nil
+			}
+			<-ctx.Done()
+			cancelled.Add(1)
+			return 0, ctx.Err()
+		})
+		require.NoError(t, err)
+		require.Equal(t, 3, value)
+		require.EqualValues(t, 3, calls.Load())
+		synctest.Wait()
+		require.EqualValues(t, 2, cancelled.Load())
+	})
+}
+
+func TestDoMaxAttemptsAllFailJoinsEveryAttempt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		errs := []error{errors.New("e1"), errors.New("e2"), errors.New("e3")}
+		var calls atomic.Int32
+		_, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second, MaxAttempts: 3}, func(context.Context) (int, error) {
+			n := int(calls.Add(1))
+			<-time.After(3500 * time.Millisecond)
+			return 0, errs[n-1]
+		})
+		require.EqualValues(t, 3, calls.Load())
+		for _, e := range errs {
+			require.ErrorIs(t, err, e)
+		}
+		require.ErrorContains(t, err, "attempt 1: e1")
+		require.ErrorContains(t, err, "attempt 3: e3")
+	})
+}
+
+func TestDoMaxAttemptsSuppressStopsLaterHedges(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		_, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second, MaxAttempts: 4}, func(ctx context.Context) (int, error) {
+			if calls.Add(1) == 2 {
+				hedge.Suppress(ctx)
+			}
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-time.After(5 * time.Second):
+				return 1, nil
+			}
+		})
+		require.NoError(t, err)
+		require.EqualValues(t, 2, calls.Load())
+	})
+}
+
+func TestDoMaxAttemptsDeadlineLimitsHedges(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+		defer cancel()
+		var calls atomic.Int32
+		_, err := hedge.Do(ctx, hedge.Policy{Delay: time.Second, MaxAttempts: 6}, func(ctx context.Context) (int, error) {
+			calls.Add(1)
+			<-ctx.Done()
+			return 0, ctx.Err()
+		})
+		require.Error(t, err)
+		require.EqualValues(t, 3, calls.Load())
 	})
 }

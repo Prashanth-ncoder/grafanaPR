@@ -1,4 +1,5 @@
-// Package hedge runs at most two attempts of an operation under one caller context.
+// Package hedge runs up to Policy.MaxAttempts attempts (two by default) of an
+// operation under one caller context.
 // Callers supply the deadline, validate values before returning success, and limit
 // retries in underlying clients. Operations must tolerate concurrent duplicates
 // and honor cancellation.
@@ -19,11 +20,16 @@ import (
 // Policy controls when a second attempt may start. A nonpositive delay disables it.
 type Policy struct {
 	Delay time.Duration
+	// MaxAttempts is the total number of attempts that may run, counting the first.
+	// Values of 0, 1 and 2 allow one hedge (two attempts); larger values start one
+	// more attempt after each Delay until that many are running. It has no effect
+	// unless Delay is positive.
+	MaxAttempts int
 }
 
 type gateKey struct{}
 
-// A single CAS orders SDK error handling against the timed duplicate.
+// closed is set by Suppress and checked before every timed duplicate launches.
 type gate struct{ closed atomic.Bool }
 
 // Suppress permanently prevents an unstarted duplicate for the enclosing Do.
@@ -41,6 +47,9 @@ type result[T any] struct {
 }
 
 // Do returns the first successful value, or the attempts' errors and context cause.
+// If every attempt fails, the error is the errors.Join of all attempts' errors, each
+// wrapped as "attempt n", so errors.Is matches the first and the last attempt's
+// error. A single attempt that fails before any hedge starts returns its own error.
 // The operation must validate its value before returning nil error, tolerate
 // concurrent calls, and honor each attempt context. Do cancels outstanding work
 // without waiting for an operation that ignores cancellation.
@@ -55,7 +64,8 @@ func Do[T any](ctx context.Context, policy Policy, attempt func(context.Context)
 	defer cancel()
 	span := trace.SpanFromContext(ctx)
 	// A late attempt must be able to publish and exit after its peer wins or the caller cancels.
-	results := make(chan result[T], 2)
+	maxAttempts := max(2, policy.MaxAttempts)
+	results := make(chan result[T], maxAttempts)
 	start := func(n int) {
 		attemptCtx, attemptCancel := context.WithCancel(ctx)
 		go func() {
@@ -79,11 +89,26 @@ func Do[T any](ctx context.Context, policy Policy, attempt func(context.Context)
 	// A nil channel disables the timer case when a duplicate cannot launch.
 	var timerC <-chan time.Time
 	deadline, hasDeadline := ctx.Deadline()
-	if policy.Delay > 0 && (!hasDeadline || time.Until(deadline) > policy.Delay) {
-		timer := time.NewTimer(policy.Delay)
-		defer timer.Stop()
+	var timer *time.Timer
+	// arm is called only when no timer is pending (first arm, or after it fired).
+	arm := func() {
+		if policy.Delay <= 0 || (hasDeadline && time.Until(deadline) <= policy.Delay) {
+			timerC = nil
+			return
+		}
+		if timer == nil {
+			timer = time.NewTimer(policy.Delay)
+		} else {
+			timer.Reset(policy.Delay)
+		}
 		timerC = timer.C
 	}
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	arm()
 	started, pending := 1, 1
 	var failures []error
 	deadlineCause := func() error {
@@ -110,12 +135,16 @@ func Do[T any](ctx context.Context, policy Policy, attempt func(context.Context)
 					return zero, deadlineCause()
 				}
 				timerC = nil
-				if !g.closed.CompareAndSwap(false, true) {
+				if g.closed.Load() {
 					continue
 				}
-				started, pending = 2, 2
+				started++
+				pending++
 				span.AddEvent("hedge.launched")
-				start(2)
+				start(started)
+				if started < maxAttempts {
+					arm()
+				}
 				continue
 			}
 		}
