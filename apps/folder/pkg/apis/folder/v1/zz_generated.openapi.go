@@ -502,6 +502,12 @@ func schema_pkg_apis_folder_v1_FolderSpec(ref common.ReferenceCallback) common.O
 							Format: "",
 						},
 					},
+					"owner": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"string"},
+							Format: "",
+						},
+					},
 				},
 				Required: []string{"title"},
 			},
