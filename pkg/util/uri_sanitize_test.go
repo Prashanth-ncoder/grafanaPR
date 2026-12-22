@@ -55,6 +55,21 @@ func Test_sanitizeURI(t *testing.T) {
 			want:  "https://grafana.com/?sig=testing-a-generic-parameter",
 		},
 		{
+			name:  "Receiving URL with access_token, password and api_key should hide them",
+			input: "https://grafana.com/?access_token=a&password=b&api_key=c&q=1234",
+			want:  "https://grafana.com/?access_token=hidden&api_key=hidden&password=hidden&q=1234",
+		},
+		{
+			name:  "Receiving URL with mixed case secret parameters should hide them",
+			input: "https://grafana.com/?Access_Token=a&PASSWORD=b&Api_Key=c",
+			want:  "https://grafana.com/?Access_Token=hidden&Api_Key=hidden&PASSWORD=hidden",
+		},
+		{
+			name:  "Receiving URL with other parameters should leave them unchanged",
+			input: "https://grafana.com/?db_password=keep&q=1234&user=admin",
+			want:  "https://grafana.com/?db_password=keep&q=1234&user=admin",
+		},
+		{
 			name:        "Receiving invalid URL string should return empty string",
 			input:       "this is not a valid URL",
 			want:        "",

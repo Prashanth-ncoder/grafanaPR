@@ -18,6 +18,15 @@ var sensitiveQueryChecks = map[string]func(key string, urlValues url.Values) boo
 	"x-goog-signature": func(key string, urlValues url.Values) bool {
 		return true
 	},
+	"access_token": func(key string, urlValues url.Values) bool {
+		return true
+	},
+	"password": func(key string, urlValues url.Values) bool {
+		return true
+	},
+	"api_key": func(key string, urlValues url.Values) bool {
+		return true
+	},
 	"sig": func(key string, urlValues url.Values) bool {
 		for k := range urlValues {
 			if strings.ToLower(k) == "sv" {
