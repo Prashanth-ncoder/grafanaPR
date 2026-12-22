@@ -82,6 +82,31 @@ func TestSearchJSONForGroups(t *testing.T) {
 	}
 }
 
+func TestSearchJSONForStringSliceAttr(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		json     string
+		expected []string
+	}{
+		{name: "single string becomes one-item slice", json: `{"groups":"admins"}`, expected: []string{"admins"}},
+		{name: "array is unchanged", json: `{"groups":["a","b"]}`, expected: []string{"a", "b"}},
+		{name: "non-string array items are skipped", json: `{"groups":["a",1,null,"b"]}`, expected: []string{"a", "b"}},
+		{name: "empty string gives empty slice", json: `{"groups":""}`, expected: []string{}},
+		{name: "number gives empty slice", json: `{"groups":5}`, expected: []string{}},
+		{name: "missing attribute gives empty slice", json: `{"other":"x"}`, expected: []string{}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			actual, err := util.SearchJSONForStringSliceAttr("groups", []byte(test.json))
+			require.NoError(t, err)
+			require.Equal(t, test.expected, actual)
+		})
+	}
+}
+
 func TestSearchJSONForEmail(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
