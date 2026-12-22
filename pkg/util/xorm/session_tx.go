@@ -4,18 +4,24 @@
 
 package xorm
 
-// Begin a transaction
+import "errors"
+
+// ErrNestedTransaction is returned by Begin when the session already has an open transaction.
+var ErrNestedTransaction = errors.New("xorm: nested transaction")
+
+// Begin a transaction. It returns ErrNestedTransaction if one is already open.
 func (session *Session) Begin() error {
-	if session.isAutoCommit {
-		tx, err := session.DB().BeginTx(session.ctx, nil)
-		if err != nil {
-			return err
-		}
-		session.isAutoCommit = false
-		session.isCommitedOrRollbacked = false
-		session.tx = tx
-		session.saveLastSQL("BEGIN TRANSACTION")
+	if !session.isAutoCommit {
+		return ErrNestedTransaction
 	}
+	tx, err := session.DB().BeginTx(session.ctx, nil)
+	if err != nil {
+		return err
+	}
+	session.isAutoCommit = false
+	session.isCommitedOrRollbacked = false
+	session.tx = tx
+	session.saveLastSQL("BEGIN TRANSACTION")
 	return nil
 }
 
