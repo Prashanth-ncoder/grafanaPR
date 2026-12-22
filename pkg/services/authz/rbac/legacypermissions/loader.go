@@ -401,8 +401,18 @@ func (l *Loader) cachedTeams(ctx context.Context, user identity.Requester, optio
 	if err != nil {
 		return nil, err
 	}
-	for teamID, grants := range teams {
-		grants = l.actions.ExpandActionSets(grants)
+	// The store omits teams without grants. Cache them as empty, otherwise
+	// they miss and hit the database on every request.
+	seen := make(map[int64]struct{}, len(missing))
+	for _, teamID := range missing {
+		if _, ok := seen[teamID]; ok {
+			continue
+		}
+		seen[teamID] = struct{}{}
+		grants := l.actions.ExpandActionSets(teams[teamID])
+		if grants == nil {
+			grants = []ac.Permission{}
+		}
 		if !shadow.IsShadow(ctx) {
 			l.cacheSet(ctx, tenantCacheKey(ctx, ac.ManagedPermissionCacheKey(ac.GetTeamPermissionCacheKey(teamID, user.GetOrgID()), q.ExcludeRedundantManagedPermissions)), grants)
 		}
