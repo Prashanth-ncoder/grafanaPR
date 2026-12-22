@@ -40,6 +40,10 @@ func SearchJSONForStringSliceAttr(attributePath string, data any) ([]string, err
 
 	ifArr, ok := val.([]any)
 	if !ok {
+		// Some identity providers send a single group as a plain string.
+		if strVal, isStr := val.(string); isStr && strVal != "" {
+			return []string{strVal}, nil
+		}
 		return []string{}, nil
 	}
 
