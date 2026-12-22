@@ -186,6 +186,37 @@ func TestClearCookieHeader(t *testing.T) {
 		ClearCookieHeader(req, []string{"[]"}, nil)
 		require.Equal(t, "cookie1=; special23=", req.Header.Get("Cookie"))
 	})
+
+	skipCases := []struct {
+		name     string
+		keep     []string
+		skip     []string
+		cookies  []string
+		expected string
+	}{
+		{"skip prefix pattern", []string{"[]"}, []string{"grafana_session[]"}, []string{"grafana_session_expiry", "a", "grafana_session"}, "a="},
+		{"skip exact name", []string{"[]"}, []string{"b"}, []string{"b", "a"}, "a="},
+		{"skip exact name within keep prefix", []string{"x[]"}, []string{"x_secret"}, []string{"x_secret", "x_a"}, "x_a="},
+		{"skip all", []string{"[]"}, []string{"[]"}, []string{"a", "b"}, ""},
+		{"skip prefix does not match shorter name", []string{"[]"}, []string{"grafana_session[]"}, []string{"grafana"}, "grafana="},
+		{"forwarded cookies sorted by name", []string{"[]"}, []string{"skip[]"}, []string{"c", "skip1", "a", "b"}, "a=; b=; c="},
+	}
+	for _, tc := range skipCases {
+		t.Run("Clear cookie header "+tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodGet, "/", nil)
+			require.NoError(t, err)
+			for _, n := range tc.cookies {
+				req.AddCookie(&http.Cookie{Name: n})
+			}
+
+			ClearCookieHeader(req, tc.keep, tc.skip)
+			if tc.expected == "" {
+				require.NotContains(t, req.Header, "Cookie")
+				return
+			}
+			require.Equal(t, tc.expected, req.Header.Get("Cookie"))
+		})
+	}
 }
 
 func TestApplyUserHeader(t *testing.T) {
