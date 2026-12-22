@@ -62,6 +62,8 @@ func TestLocalAPIURLOverride(t *testing.T) {
 		{name: "specific interface", endpoint: "http://10.0.0.5:4321"},
 		{name: "IPv6", endpoint: "http://[::1]:4321/"},
 		{name: "matching enforced domain", endpoint: "https://grafana.internal:8443", domain: "GRAFANA.INTERNAL"},
+		{name: "matching enforced IPv6 domain", endpoint: "http://[::1]:4321", domain: "::1"},
+		{name: "matching enforced bracketed IPv6 domain", endpoint: "http://[::1]:4321", domain: "[::1]"},
 		{name: "enforced domain redirect", endpoint: "http://127.0.0.1:4321", domain: "grafana.internal", wantError: "enforce_domain"},
 		{name: "relative URL", endpoint: "/grafana", wantError: "absolute HTTP(S)"},
 		{name: "missing host", endpoint: "http:///grafana", wantError: "absolute HTTP(S)"},

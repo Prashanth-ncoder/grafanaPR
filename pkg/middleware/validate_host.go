@@ -8,6 +8,7 @@ import (
 
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/web"
 )
 
@@ -26,12 +27,7 @@ func ValidateHostHeader(cfg *setting.Cfg) web.Handler {
 			return
 		}
 
-		h := c.Req.Host
-		if i := strings.Index(h, ":"); i >= 0 {
-			h = h[:i]
-		}
-
-		if !strings.EqualFold(h, cfg.Domain) {
+		if !strings.EqualFold(util.HostnameWithoutPort(c.Req.Host), util.HostnameWithoutPort(cfg.Domain)) {
 			// the normal redirecting logic doesn't work when running as frontend service, since it has no knowledge of the custom domain.
 			// instead, we modify the single tenant `/bootdata` call with a 204 response and a header indicating the domain to redirect to
 			// this is safe because only the frontend service calls `/bootdata`
