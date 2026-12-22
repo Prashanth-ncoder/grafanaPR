@@ -54,34 +54,33 @@ func PrepareProxyRequest(req *http.Request) {
 	}
 }
 
+// matchesCookiePattern reports whether a cookie name matches a pattern:
+// "[]" matches all, "prefix[]" matches names starting with prefix, anything else matches exactly.
+func matchesCookiePattern(name, pattern string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "[]"); ok {
+		return strings.HasPrefix(name, prefix)
+	}
+	return name == pattern
+}
+
 // ClearCookieHeader clear cookie header, except for cookies specified to be kept (keepCookiesNames) if not in skipCookiesNames.
 func ClearCookieHeader(req *http.Request, keepCookiesNames []string, skipCookiesNames []string) {
 	keepCookies := map[string]*http.Cookie{}
 	for _, c := range req.Cookies() {
 		for _, v := range keepCookiesNames {
-			// match all
-			if v == "[]" {
+			if matchesCookiePattern(c.Name, v) {
 				keepCookies[c.Name] = c
-				continue
-			}
-
-			if before, ok := strings.CutSuffix(v, "[]"); ok {
-				// match prefix
-				pattern := before
-				if strings.HasPrefix(c.Name, pattern) {
-					keepCookies[c.Name] = c
-				}
-			} else {
-				// exact match
-				if c.Name == v {
-					keepCookies[c.Name] = c
-				}
 			}
 		}
 	}
 
-	for _, v := range skipCookiesNames {
-		delete(keepCookies, v)
+	for name := range keepCookies {
+		for _, v := range skipCookiesNames {
+			if matchesCookiePattern(name, v) {
+				delete(keepCookies, name)
+				break
+			}
+		}
 	}
 
 	req.Header.Del("Cookie")
