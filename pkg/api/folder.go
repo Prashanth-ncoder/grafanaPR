@@ -366,6 +366,7 @@ func (hs *HTTPServer) newToFolderDto(c *contextmodel.ReqContext, f *folder.Folde
 			UID:           f.UID,
 			OrgID:         f.OrgID,
 			Title:         f.Title,
+			Description:   f.Description,
 			URL:           f.URL,
 			HasACL:        f.HasACL,
 			CanSave:       canSave,
