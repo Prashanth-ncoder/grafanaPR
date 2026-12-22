@@ -16,6 +16,7 @@ foldersV1: {
 		spec: {
 			title:        string
 			description?: string
+			owner?:       string
 		}
 		status: {
 			// Progress of a finalizer-driven cascade delete. Absent until deletion starts.
