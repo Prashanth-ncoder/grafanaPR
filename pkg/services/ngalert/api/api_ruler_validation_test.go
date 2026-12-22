@@ -226,6 +226,15 @@ func TestValidateRuleGroup(t *testing.T) {
 		}
 	})
 
+	t.Run("should reject sub-second and non-multiple intervals", func(t *testing.T) {
+		for _, interval := range []time.Duration{500 * time.Millisecond, limits.BaseInterval + time.Second, limits.BaseInterval + 500*time.Millisecond} {
+			g := validGroup(cfg, rules...)
+			g.Interval = model.Duration(interval)
+			_, err := ValidateRuleGroup(&g, orgId, folder.UID, limits)
+			require.Error(t, err, "interval %v", interval)
+		}
+	})
+
 	t.Run("should show the payload has isPaused field", func(t *testing.T) {
 		for _, rule := range rules {
 			isPaused := true

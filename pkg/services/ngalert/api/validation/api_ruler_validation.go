@@ -251,12 +251,18 @@ func validateGroupInterval(incoming prommodels.Duration, limits RuleLimits) (tim
 		interval = limits.DefaultRuleEvaluationInterval
 	}
 
-	if interval < 0 || int64(interval.Seconds())%int64(limits.BaseInterval.Seconds()) != 0 {
+	if interval < 0 || !isMultipleOfBaseInterval(interval, limits.BaseInterval) {
 		return 0, fmt.Errorf("rule evaluation interval (%d second) should be positive number that is multiple of the base interval of %d seconds", int64(interval.Seconds()), int64(limits.BaseInterval.Seconds()))
 	}
 
 	// TODO should we validate that interval is >= cfg.MinInterval? Currently, we allow to save but fix the specified interval if it is < cfg.MinInterval
 	return interval, nil
+}
+
+// isMultipleOfBaseInterval reports whether interval is a positive whole multiple of baseInterval.
+// It compares durations rather than truncated seconds, so sub-second values such as 500ms are not mistaken for 0s.
+func isMultipleOfBaseInterval(interval, baseInterval time.Duration) bool {
+	return interval > 0 && baseInterval > 0 && interval%baseInterval == 0
 }
 
 func ValidateInterval(interval, baseInterval time.Duration) (int64, error) {
@@ -268,7 +274,7 @@ func ValidateInterval(interval, baseInterval time.Duration) (int64, error) {
 		return 0, fmt.Errorf("rule evaluation interval must be positive duration that is multiple of the base interval %d seconds", baseIntervalSeconds)
 	}
 
-	if intervalSeconds%baseIntervalSeconds != 0 {
+	if !isMultipleOfBaseInterval(interval, baseInterval) {
 		return 0, fmt.Errorf("rule evaluation interval %d should be multiple of the base interval of %d seconds", int64(interval.Seconds()), baseIntervalSeconds)
 	}
 
