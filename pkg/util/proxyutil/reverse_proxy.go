@@ -96,12 +96,54 @@ var deletedHeaders = []string{
 	"Strict-Transport-Security",
 }
 
+// hopByHopHeaders lists the standard hop-by-hop headers, which describe a single
+// transport-level connection and must not be forwarded.
+var hopByHopHeaders = []string{
+	"Connection",
+	"Keep-Alive",
+	"Proxy-Authenticate",
+	"Proxy-Authorization",
+	"TE",
+	"Trailer",
+	"Transfer-Encoding",
+	"Upgrade",
+}
+
+// removeHopByHopHeaders removes the headers named in the Connection header and the
+// standard hop-by-hop headers. On a 101 Switching Protocols response Connection and
+// Upgrade are kept, as they are needed to complete the protocol switch (websockets).
+func removeHopByHopHeaders(resp *http.Response) {
+	keep := func(name string) bool {
+		if resp.StatusCode != http.StatusSwitchingProtocols {
+			return false
+		}
+		return strings.EqualFold(name, "Connection") || strings.EqualFold(name, "Upgrade")
+	}
+
+	for _, value := range resp.Header.Values("Connection") {
+		for _, name := range strings.Split(value, ",") {
+			name = strings.TrimSpace(name)
+			if name != "" && !keep(name) {
+				resp.Header.Del(name)
+			}
+		}
+	}
+
+	for _, header := range hopByHopHeaders {
+		if !keep(header) {
+			resp.Header.Del(header)
+		}
+	}
+}
+
 // modifyResponse enforces certain constraints on http.Response.
 func modifyResponse(logger glog.Logger) func(resp *http.Response) error {
 	return func(resp *http.Response) error {
 		for _, header := range deletedHeaders {
 			resp.Header.Del(header)
 		}
+
+		removeHopByHopHeaders(resp)
 
 		client.SetCSPHeader(resp.Header)
 		SetViaHeader(resp.Header, resp.ProtoMajor, resp.ProtoMinor)

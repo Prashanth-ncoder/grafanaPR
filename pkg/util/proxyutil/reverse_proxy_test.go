@@ -229,6 +229,77 @@ func TestReverseProxy(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("modifyResponse strips hop-by-hop headers", func(t *testing.T) {
+		newResponse := func(status int, header http.Header) *http.Response {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			return &http.Response{StatusCode: status, Header: header, Request: req, ProtoMajor: 1, ProtoMinor: 1}
+		}
+		allHopByHop := func() http.Header {
+			h := http.Header{}
+			for _, name := range []string{"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "TE", "Trailer", "Transfer-Encoding", "Upgrade"} {
+				h.Set(name, "x")
+			}
+			return h
+		}
+
+		t.Run("removes headers named in Connection (AC-1)", func(t *testing.T) {
+			h := http.Header{}
+			h.Add("Connection", "x-foo")
+			h.Add("Connection", " X-Bar , ")
+			h.Set("X-Foo", "1")
+			h.Set("X-Bar", "2")
+			h.Set("X-Other", "3")
+			resp := newResponse(http.StatusOK, h)
+
+			require.NoError(t, modifyResponse(log.New("test"))(resp))
+			require.Empty(t, resp.Header.Values("X-Foo"))
+			require.Empty(t, resp.Header.Values("X-Bar"))
+			require.Equal(t, "3", resp.Header.Get("X-Other"))
+		})
+
+		t.Run("removes standard hop-by-hop headers on non-101 (AC-2)", func(t *testing.T) {
+			resp := newResponse(http.StatusOK, allHopByHop())
+
+			require.NoError(t, modifyResponse(log.New("test"))(resp))
+			for _, name := range hopByHopHeaders {
+				require.Empty(t, resp.Header.Values(name), name)
+			}
+		})
+
+		t.Run("keeps Connection and Upgrade on 101 (AC-2)", func(t *testing.T) {
+			h := allHopByHop()
+			h.Set("Connection", "Upgrade, X-Foo")
+			h.Set("Upgrade", "websocket")
+			h.Set("X-Foo", "1")
+			resp := newResponse(http.StatusSwitchingProtocols, h)
+
+			require.NoError(t, modifyResponse(log.New("test"))(resp))
+			require.Equal(t, "Upgrade, X-Foo", resp.Header.Get("Connection"))
+			require.Equal(t, "websocket", resp.Header.Get("Upgrade"))
+			require.Empty(t, resp.Header.Values("X-Foo"))
+			for _, name := range []string{"Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "TE", "Trailer", "Transfer-Encoding"} {
+				require.Empty(t, resp.Header.Values(name), name)
+			}
+		})
+
+		t.Run("preserves existing behaviour (AC-3)", func(t *testing.T) {
+			h := http.Header{}
+			for _, name := range deletedHeaders {
+				h.Set(name, "x")
+			}
+			h.Set("Content-Type", "text/plain")
+			h.Set("Cache-Control", "no-cache")
+			resp := newResponse(http.StatusOK, h)
+
+			require.NoError(t, modifyResponse(log.New("test"))(resp))
+			for _, name := range deletedHeaders {
+				require.Empty(t, resp.Header.Values(name), name)
+			}
+			require.Equal(t, "text/plain", resp.Header.Get("Content-Type"))
+			require.Equal(t, "no-cache", resp.Header.Get("Cache-Control"))
+		})
+	})
 }
 
 func newUpstreamServer(t *testing.T, handler http.Handler) *httptest.Server {
