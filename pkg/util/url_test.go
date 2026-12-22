@@ -79,3 +79,30 @@ func TestNewURLQueryReader(t *testing.T) {
 	assert.Equal(t, "baz2", uqr.Get("bar2", "foodef"), "second param")
 	assert.Equal(t, "foodef", uqr.Get("bar3", "foodef"), "non-existing param, use fallback")
 }
+
+func TestURLQueryReaderHas(t *testing.T) {
+	tests := []struct {
+		name     string
+		query    string
+		param    string
+		expected bool
+	}{
+		{"present with value", "a=1", "a", true},
+		{"missing param", "a=1", "b", false},
+		{"empty value", "a=", "a", true},
+		{"no equals sign", "a", "a", true},
+		{"empty query", "", "a", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			u, err := url.Parse("http://www.abc.com/foo?" + tc.query)
+			require.NoError(t, err)
+
+			uqr, err := NewURLQueryReader(u)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expected, uqr.Has(tc.param))
+		})
+	}
+}

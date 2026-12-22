@@ -33,6 +33,12 @@ func (r *URLQueryReader) Get(name string, def string) string {
 	return val[0]
 }
 
+// Has reports whether the parameter is present in the query, even with an empty value.
+func (r *URLQueryReader) Has(name string) bool {
+	_, ok := r.values[name]
+	return ok
+}
+
 // JoinURLFragments joins two ApiURL fragments into only one ApiURL string.
 func JoinURLFragments(a, b string) string {
 	aslash := strings.HasSuffix(a, "/")
