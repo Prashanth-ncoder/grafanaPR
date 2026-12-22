@@ -114,7 +114,14 @@ func TestScheduler(t *testing.T) {
 				MaxBackoff: 1 * time.Second,
 			}
 			scheduler, err := NewScheduler(nil, &cfg)
-			require.Error(t, err)
+			require.EqualError(t, err, "queue cannot be nil")
+			require.Nil(t, scheduler)
+		})
+
+		t.Run("NilConfig", func(t *testing.T) {
+			q := NewQueue(QueueOptionsWithDefaults(nil))
+			scheduler, err := NewScheduler(q, nil)
+			require.EqualError(t, err, "config is required")
 			require.Nil(t, scheduler)
 		})
 	})

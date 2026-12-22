@@ -118,9 +118,14 @@ func (c *Config) validate() error {
 }
 
 // NewScheduler creates a new scheduler instance.
+// It returns an error if queue is nil or if config is nil; a nil config is
+// rejected rather than replaced with defaults.
 func NewScheduler(queue WorkQueue, config *Config) (*Scheduler, error) {
 	if queue == nil {
 		return nil, errors.New("queue cannot be nil")
+	}
+	if config == nil {
+		return nil, errors.New("config is required")
 	}
 	if err := config.validate(); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
