@@ -263,10 +263,10 @@ func (ss *FolderUnifiedStoreImpl) GetChildren(ctx context.Context, q folder.GetC
 		}
 	}
 
-	if q.Limit == 0 {
+	if q.Limit <= 0 {
 		q.Limit = folderSearchLimit
 	}
-	if q.Page == 0 {
+	if q.Page <= 0 {
 		q.Page = 1
 	}
 
