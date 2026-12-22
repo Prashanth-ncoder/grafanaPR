@@ -498,6 +498,33 @@ func TestFolderGetAPIEndpoint(t *testing.T) {
 	}
 }
 
+func TestFolderGetAPIEndpointDescription(t *testing.T) {
+	for name, description := range map[string]string{"set": "my description", "empty": ""} {
+		t.Run(name, func(t *testing.T) {
+			srv := SetupAPITestServer(t, func(hs *HTTPServer) {
+				hs.Cfg = setting.NewCfg()
+				hs.folderService = &foldertest.FakeService{
+					ExpectedFolder: &folder.Folder{UID: "uid", Title: "uid title", Description: description},
+				}
+			})
+			req := srv.NewGetRequest("/api/folders/uid")
+			req = webtest.RequestWithSignedInUser(req, userWithPermissions(1, []accesscontrol.Permission{
+				{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("uid")},
+			}))
+			resp, err := srv.Send(req)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, resp.Body.Close()) }()
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+
+			raw := map[string]any{}
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&raw))
+			// the key must be present even when the description is empty
+			require.Contains(t, raw, "description")
+			require.Equal(t, description, raw["description"])
+		})
+	}
+}
+
 func TestFolderGetAPIEndpointMissingFolder(t *testing.T) {
 	folderService := &foldertest.FakeService{ExpectedError: folder.ErrFolderNotFound.Errorf("folder not found")}
 	srv := SetupAPITestServer(t, func(hs *HTTPServer) {

@@ -13,6 +13,7 @@ type Folder struct {
 	UID           string                 `json:"uid" xorm:"uid"`
 	OrgID         int64                  `json:"orgId" xorm:"org_id"`
 	Title         string                 `json:"title"`
+	Description   string                 `json:"description"`
 	URL           string                 `json:"url" xorm:"url"`
 	HasACL        bool                   `json:"hasAcl" xorm:"has_acl"`
 	CanSave       bool                   `json:"canSave"`
