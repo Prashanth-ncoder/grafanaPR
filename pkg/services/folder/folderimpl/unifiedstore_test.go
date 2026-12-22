@@ -552,6 +552,39 @@ func TestGetChildren(t *testing.T) {
 		require.Equal(t, "folder3", result[1].UID)
 	})
 
+	t.Run("should fall back to defaults for negative page and limit", func(t *testing.T) {
+		tests := []struct {
+			name           string
+			page, limit    int64
+			expectedLimit  int64
+			expectedOffset int64
+		}{
+			{name: "negative page", page: -3, limit: 10, expectedLimit: 10, expectedOffset: 0},
+			{name: "negative limit", page: 2, limit: -1, expectedLimit: folderSearchLimit, expectedOffset: folderSearchLimit},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				cli := new(client.MockK8sHandler)
+				s := FolderUnifiedStoreImpl{k8sclient: cli, userService: usertest.NewUserServiceFake(), tracer: tracer}
+				cli.On("Search", mock.Anything, orgID, mock.MatchedBy(func(r *resourcepb.ResourceSearchRequest) bool {
+					return r.Limit == tt.expectedLimit && r.Offset == tt.expectedOffset
+				})).Return(&resourcepb.ResourceSearchResponse{
+					ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+					Fields: []*resourcepb.ResourceSearchField{
+						{Name: resource.SEARCH_FIELD_FOLDER, Type: resourcepb.ResourceSearchField_STRING},
+					},
+				}, nil).Once()
+				cli.On("Get", mock.Anything, "folder1", orgID, mock.Anything, mock.Anything).Return(&unstructured.Unstructured{
+					Object: map[string]interface{}{"metadata": map[string]interface{}{"name": "folder1"}},
+				}, nil).Maybe()
+
+				_, err := s.GetChildren(ctx, folder.GetChildrenQuery{UID: "folder1", OrgID: orgID, Page: tt.page, Limit: tt.limit})
+				require.NoError(t, err)
+				cli.AssertExpectations(t)
+			})
+		}
+	})
+
 	t.Run("should return an error if the folder is not found", func(t *testing.T) {
 		mockCli.On("Search", mock.Anything, orgID, &resourcepb.ResourceSearchRequest{
 			Fields:       folderReferenceFields,
